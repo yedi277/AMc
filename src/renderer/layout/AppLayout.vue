@@ -5,8 +5,8 @@
   <!-- PC 端 / 浏览器移动端 / 平板模式 保持原有布局 -->
   <div v-else class="layout-page" :class="{ mobile: settingsStore.isMobile }">
     <div id="layout-main" class="layout-main">
-      <!-- App 内（Capacitor）无窗口控制需求，顶栏无实际作用，隐藏 -->
-      <title-bar v-if="!isCapacitorNative" />
+      <!-- 顶栏仅 Electron 显示（窗口控制按钮）；web 与 Capacitor 无用，隐藏 -->
+      <title-bar v-if="isElectron" />
       <div class="layout-main-page">
         <!-- 侧边菜单栏 -->
         <app-menu v-if="!settingsStore.isMobile" class="menu" :menus="menuStore.menus" />

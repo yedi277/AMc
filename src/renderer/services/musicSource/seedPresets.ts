@@ -75,13 +75,29 @@ export const seedPresetMusicSources = async (): Promise<void> => {
       continue;
     }
     try {
-      const res = await fetch(resolvePresetUrl(preset.url), { redirect: 'follow' });
-      if (!res.ok) {
-        results.push(`${preset.name}: HTTP ${res.status} 跳过`);
+      // 双路径回退 + 内容校验：
+      // - 根目录 lx-sources/（APK/线上）优先，404 或返回 HTML(SPA 回退服务器) 时改试 assets/lx-sources/
+      //   （PHP 本地版等把音源收进 assets 的部署结构）
+      // - 必须校验内容非 HTML：php -S / Capacitor 等对不存在路径可能回退 index.html(200)
+      let content: string | null = null;
+      for (const candidate of [preset.url, `assets/${preset.url}`]) {
+        try {
+          const res = await fetch(resolvePresetUrl(candidate), { redirect: 'follow' });
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (text && text.length > 32 && !text.trimStart().startsWith('<')) {
+            content = text;
+            break;
+          }
+        } catch {
+          // 网络/解析失败，试下一个候选路径
+        }
+      }
+      if (!content) {
+        results.push(`${preset.name}: 未找到脚本跳过`);
         continue;
       }
-      const content = await res.text();
-      if (!content || content.length < 32) {
+      if (content.length < 32) {
         results.push(`${preset.name}: 空脚本跳过`);
         continue;
       }

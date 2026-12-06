@@ -58,6 +58,22 @@ export const useDownload = () => {
     try {
       isDownloading.value = true;
 
+      // Capacitor App 环境：走离线下载（落盘到应用目录，可离线播放）
+      if (!isElectron) {
+        const { isCapacitorNative } = await import('@/services/offlineDownload');
+        if (!isCapacitorNative) {
+          message.warning(t('songItem.message.downloadUnsupported'));
+          return;
+        }
+        if (downloadStore.findOffline(song.id as number)) {
+          message.info(t('songItem.message.alreadyOffline'));
+          return;
+        }
+        await downloadStore.offlineDownload(song);
+        message.success(t('songItem.message.downloadQueued'));
+        return;
+      }
+
       const musicUrl = (await getSongUrl(song.id as number, song, true)) as any;
       const url = extractDownloadUrl(musicUrl);
       // 拿不到可下载的直链时报错，不能提示"已加入下载队列"：
@@ -102,6 +118,25 @@ export const useDownload = () => {
       isDownloading.value = true;
       message.success(t('favorite.downloading'));
 
+      // Capacitor App 环境：逐首离线下载（引擎内部串行排队）
+      if (!isElectron) {
+        const { isCapacitorNative } = await import('@/services/offlineDownload');
+        if (!isCapacitorNative) return;
+        let okCount = 0;
+        for (const song of songs) {
+          try {
+            if (downloadStore.findOffline(song.id as number)) continue;
+            if (await downloadStore.offlineDownload(song)) okCount++;
+          } catch (error) {
+            console.error(`离线下载 ${song.name} 失败:`, error);
+          }
+        }
+        if (okCount > 0) {
+          message.success(t('songItem.message.downloadQueued'));
+        }
+        return;
+      }
+
       const BATCH_SIZE = 5;
       const resolvedItems: Array<{ songInfo: DownloadSongInfo; url: string; type: string }> = [];
 
@@ -144,6 +179,55 @@ export const useDownload = () => {
    * This is independent of the download system and uses a direct IPC call.
    */
   const downloadLyric = async (song: SongResult) => {
+    // 非 Electron 环境：Capacitor App 不支持；Web 环境走浏览器端 Blob 下载
+    if (!isElectron) {
+      const { isCapacitorNative } = await import('@/services/offlineDownload');
+      if (isCapacitorNative) {
+        message.warning(t('songItem.message.downloadUnsupported'));
+        return;
+      }
+      try {
+        const res = await getMusicLrc(song.id as number);
+        const lyricData = res?.data;
+
+        if (!lyricData?.lrc?.lyric) {
+          message.warning(t('songItem.message.noLyric'));
+          return;
+        }
+
+        let lrcContent = lyricData.lrc.lyric;
+        if (lyricData.tlyric?.lyric) {
+          lrcContent = mergeLrcWithTranslation(lyricData.lrc.lyric, lyricData.tlyric.lyric);
+        }
+
+        // Web 端无 Electron 设置存储，使用默认文件名格式
+        const nameFormat = '{songName} - {artistName}';
+        const artistNames =
+          (song.ar || song.song?.artists)?.map((a: { name: string }) => a.name).join('、') ||
+          '未知艺术家';
+        const albumName = song.al?.name || '未知专辑';
+        const filename = nameFormat
+          .replace(/\{songName\}/g, song.name || '')
+          .replace(/\{artistName\}/g, artistNames)
+          .replace(/\{albumName\}/g, albumName);
+
+        // 浏览器端下载：Blob + 临时 <a download> 触发保存
+        const blob = new Blob([`\ufeff${lrcContent}`], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${filename}.lrc`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        message.success(t('songItem.message.lyricDownloaded'));
+      } catch (error) {
+        console.error('Download lyric error:', error);
+        message.error(t('songItem.message.lyricDownloadFailed'));
+      }
+      return;
+    }
     try {
       const res = await getMusicLrc(song.id as number);
       const lyricData = res?.data;

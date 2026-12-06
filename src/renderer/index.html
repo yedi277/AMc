@@ -25,6 +25,8 @@
 
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="AlgerMusic" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
 
     <!-- 资源预加载 -->
@@ -60,6 +62,89 @@
         --animate-delay: 0.5s;
       }
     </style>
+
+    <!-- 老 WebView 兼容补丁(ES5, 缺失时才生效): naive-ui 弹层依赖 ResizeObserver, 缺失会导致"主界面正常但弹窗打不开" -->
+    <script>
+      (function () {
+        // ResizeObserver 兜底
+        if (typeof window.ResizeObserver !== 'function') {
+          var RO = function (cb) {
+            this.cb = cb;
+            this.els = [];
+          };
+          RO.prototype.observe = function (el) {
+            var self = this;
+            this.els.push(el);
+            try {
+              el.addEventListener('resize', function () {
+                self.cb(self.els, null);
+              });
+            } catch (e) {}
+          };
+          RO.prototype.unobserve = function (el) {
+            this.els = this.els.filter(function (x) { return x !== el; });
+          };
+          RO.prototype.disconnect = function () { this.els = []; };
+          window.ResizeObserver = RO;
+        }
+        // IntersectionObserver 兜底(始终触发一次, 保证虚拟列表/懒加载可见)
+        if (typeof window.IntersectionObserver !== 'function') {
+          var IO = function (cb) {
+            this.cb = cb;
+          };
+          IO.prototype.observe = function (el) {
+            try {
+              this.cb([{ target: el, isIntersecting: true, intersectionRatio: 1, time: 0 }], this);
+            } catch (e) {}
+          };
+          IO.prototype.unobserve = function () {};
+          IO.prototype.disconnect = function () {};
+          IO.prototype.takeRecords = function () { return []; };
+          window.IntersectionObserver = IO;
+        }
+        // Performance.now 兜底
+        if (!window.performance || !performance.now) {
+          window.performance = window.performance || {};
+          var start = Date.now();
+          performance.now = function () { return Date.now() - start; };
+        }
+      })();
+    </script>
+
+    <!-- 全局错误浮条: 老设备排障用, 显示首个未捕获错误, 点击可关闭 -->
+    <script>
+      (function () {
+        var shown = false;
+        function show(msg) {
+          if (shown) return;
+          shown = true;
+          try {
+            var bar = document.createElement('div');
+            bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#c0392b;color:#fff;font-size:12px;padding:6px 10px;max-height:45%;overflow:auto;word-break:break-all;');
+            bar.textContent = 'JS错误: ' + msg + ' (点此关闭)';
+            bar.onclick = function () { bar.remove(); shown = false; };
+            document.body ? document.body.appendChild(bar) : window.addEventListener('DOMContentLoaded', function () { document.body.appendChild(bar); });
+          } catch (e) {}
+        }
+        window.onerror = function (msg, src, line, col) {
+          var s = String(msg);
+          // 良性噪音过滤: ResizeObserver 循环限制 / 请求被取消(切页面、快速切换时的正常 abort)
+          if (s.indexOf('ResizeObserver loop') !== -1) return true;
+          if (/abort/i.test(s)) return true;
+          show(s + ' @' + String(src).split('/').pop() + ':' + line + ':' + col);
+        };
+        window.addEventListener('unhandledrejection', function (ev) {
+          var r = ev && ev.reason;
+          var name = (r && r.name) || '';
+          var msg = (r && (r.message || String(r))) || 'Promise异常';
+          // 良性噪音过滤: AbortError(请求被取消) / ResizeObserver 噪音
+          if (name === 'AbortError' || /abort/i.test(msg) || /ResizeObserver loop/.test(msg)) return;
+          show(msg);
+        });
+        // 供 Vue errorHandler 等业务代码手动调用
+        window.__showJsError = show;
+      })();
+    </script>
   </head>
 
   <body>

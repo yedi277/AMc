@@ -9,6 +9,10 @@ import {
   type DownloadSettings,
   type DownloadTask
 } from '../../../shared/download';
+import type {
+  OfflineDownloadRecord,
+  OfflineTask
+} from '../../services/offlineDownload';
 
 const DEFAULT_COVER = '/images/default_cover.png';
 
@@ -30,6 +34,12 @@ export const useDownloadStore = defineStore(
     let listenersInitialised = false;
     // 合并连续完成事件触发的已下载列表刷新，避免批量下载时高频 IPC（#703）
     let refreshCompletedTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // ── Offline (Capacitor) ─────────────────────────────────────────────────
+    /** 已离线下载的歌曲记录（持久化） */
+    const offlineList = ref<OfflineDownloadRecord[]>([]);
+    /** 离线下载中的任务（内存，不持久化） */
+    const offlineTasks = ref<Map<number, OfflineTask>>(new Map());
 
     // ── Computed ───────────────────────────────────────────────────────────
     const downloadingList = computed(() => {
@@ -213,12 +223,164 @@ export const useDownloadStore = defineStore(
       listenersInitialised = false;
     };
 
+    // ── Offline (Capacitor) actions ─────────────────────────────────────────
+    const findOffline = (songId: number | string) => {
+      const numeric = typeof songId === 'string' ? parseInt(songId, 10) : songId;
+      return offlineList.value.find((r) => r.id === numeric) || null;
+    };
+
+    /**
+     * 离线下载一首歌（Capacitor 环境）。
+     * opts.asCache=true 时存入 Download/Music/cache（随机推荐缓存）。
+     * 开关关闭 / 已存在 / 解析失败时静默或抛错由调用方提示。
+     */
+    const offlineDownload = async (
+      song: any,
+      opts?: { asCache?: boolean }
+    ): Promise<boolean> => {
+      if (typeof window === 'undefined') return false;
+      const { isCapacitorNative, offlineDownloadEngine } = await import(
+        '../../services/offlineDownload'
+      );
+      if (!isCapacitorNative) return false;
+
+      const numericId = typeof song.id === 'string' ? parseInt(song.id, 10) : song.id;
+      if (!numericId) return false;
+      if (findOffline(numericId)) return true; // 已下载
+
+      const { getSongUrl } = await import('@/store/modules/player');
+      const musicUrl = (await getSongUrl(numericId, song, true)) as any;
+      const raw = typeof musicUrl === 'string' ? musicUrl : (musicUrl?.url ?? '');
+      // 离线场景下 getSongUrl 不会命中本地文件（isDownloaded=true 跳过离线命中）
+      if (!raw || !/^(https?:|pluginmedia:)/i.test(raw)) {
+        throw new Error('getUrlFailed');
+      }
+      const ext = (typeof musicUrl === 'string' ? '' : (musicUrl?.type ?? '')) || 'mp3';
+      const artistNames =
+        (song.ar || song.song?.artists)?.map((a: { name: string }) => a.name).join(', ') || '';
+
+      const key = numericId;
+      offlineTasks.value.set(key, {
+        key: `offline-${numericId}`,
+        songId: numericId,
+        name: song.name,
+        artistNames,
+        picUrl: song.picUrl ?? song.al?.picUrl ?? '',
+        song,
+        state: 'queued',
+        progress: 0,
+        loaded: 0,
+        total: 0
+      });
+
+      const unsubscribe = offlineDownloadEngine.onProgress((task) => {
+        if (task.songId === numericId) {
+          offlineTasks.value.set(key, task);
+        }
+      });
+
+      try {
+        const record = await offlineDownloadEngine.enqueue(
+          numericId,
+          { name: song.name, artistNames, picUrl: song.picUrl ?? song.al?.picUrl ?? '' },
+          raw,
+          ext,
+          opts?.asCache ? 'cache' : 'download'
+        );
+        if (record) {
+          // 防重（同文件名/同 id）
+          offlineList.value = [
+            record,
+            ...offlineList.value.filter((r) => r.id !== record.id)
+          ];
+          return true;
+        }
+        const failed = offlineTasks.value.get(key);
+        throw new Error(failed?.error || 'download failed');
+      } finally {
+        unsubscribe();
+        // completed/error 状态驻留 2 秒后再移除，让 UI 有感知
+        setTimeout(() => offlineTasks.value.delete(key), 2500);
+      }
+    };
+
+    /** 把缓存歌曲挪到正式下载目录（Download/Music/cache → Download/Music） */
+    const offlineMoveToDownload = async (record: OfflineDownloadRecord): Promise<boolean> => {
+      const { offlineDownloadEngine } = await import('../../services/offlineDownload');
+      const moved = await offlineDownloadEngine.moveCacheToDownload(record);
+      if (moved) {
+        offlineList.value = offlineList.value.map((r) => (r.id === moved.id ? moved : r));
+        return true;
+      }
+      return false;
+    };
+
+    /** 按文件名查找离线记录（本地音乐页缓存歌曲匹配用，MediaStore id ≠ 网易 id） */
+    const findOfflineByFilename = (filename: string) =>
+      offlineList.value.find((r) => r.filename === filename) || null;
+
+    /** 把已离线的记录转成可 setPlay 的 SongResult（本地文件播放地址） */
+    const getOfflinePlayableSong = async (record: OfflineDownloadRecord): Promise<any> => {
+      const { offlineDownloadEngine } = await import('../../services/offlineDownload');
+      const playableUrl = await offlineDownloadEngine.getPlayableUrl(record.filename);
+      const artists = record.artistNames
+        ? record.artistNames.split(',').map((n) => ({ id: 0, name: n.trim() }))
+        : [];
+      return {
+        id: record.id,
+        name: record.name,
+        ar: artists,
+        al: { name: record.name, id: 0, picUrl: record.picUrl, pic: 0, picId: 0 } as any,
+        picUrl: record.picUrl,
+        playMusicUrl: playableUrl,
+        source: 'netease' as const,
+        count: 0
+      };
+    };
+
+    const offlineDelete = async (record: OfflineDownloadRecord) => {
+      const { offlineDownloadEngine } = await import('../../services/offlineDownload');
+      await offlineDownloadEngine.deleteFile(record.filename);
+      offlineList.value = offlineList.value.filter((r) => r.id !== record.id);
+    };
+
+    const offlineClear = async () => {
+      const { offlineDownloadEngine } = await import('../../services/offlineDownload');
+      for (const record of offlineList.value) {
+        await offlineDownloadEngine.deleteFile(record.filename);
+      }
+      offlineList.value = [];
+    };
+
+    /** 取消当前离线下载任务 */
+    const offlineCancel = (songId: number) => {
+      import('../../services/offlineDownload').then(({ offlineDownloadEngine }) => {
+        offlineDownloadEngine.cancelCurrent();
+        const task = offlineTasks.value.get(songId);
+        if (task) {
+          offlineTasks.value.set(songId, { ...task, state: 'cancelled' });
+        }
+        setTimeout(() => offlineTasks.value.delete(songId), 1500);
+      });
+    };
+
     return {
       // state
       tasks,
       completedList,
       settings,
       isLoadingCompleted,
+      // offline (capacitor)
+      offlineList,
+      offlineTasks,
+      findOffline,
+      offlineDownload,
+      offlineMoveToDownload,
+      findOfflineByFilename,
+      getOfflinePlayableSong,
+      offlineDelete,
+      offlineClear,
+      offlineCancel,
       // computed
       downloadingList,
       downloadingCount,
@@ -245,7 +407,7 @@ export const useDownloadStore = defineStore(
     persist: {
       key: 'download-settings',
       // WARNING: Do NOT add 'tasks' — Map doesn't serialize with JSON.stringify
-      pick: ['settings']
+      pick: ['settings', 'offlineList']
     }
   }
 );

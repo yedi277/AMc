@@ -6,6 +6,7 @@ export default {
   sections: {
     basic: '基础设置',
     playback: '播放设置',
+    source: '音源',
     application: '应用设置',
     network: '网络设置',
     system: '系统管理',
@@ -57,7 +58,9 @@ export default {
     gpuAccelerationChangeSuccess: 'GPU加速设置已更新，重启应用后生效',
     gpuAccelerationChangeError: 'GPU加速设置更新失败',
     tabletMode: '平板模式',
-    tabletModeDesc: '启用后将在移动设备上使用PC样式界面，适合平板等大屏设备'
+    tabletModeDesc: '启用后将在移动设备上使用PC样式界面，适合平板等大屏设备',
+    eInkMode: 'E-lnk 墨水屏模式',
+    eInkModeDesc: '超简化界面：移除全部动画、过渡、阴影与毛玻璃效果，交互即时响应，专为墨水屏/低性能设备设计'
   },
   playback: {
     singleSongPlayMode: '单曲播放策略',
@@ -65,6 +68,8 @@ export default {
       replace: '用歌曲所在列表替换播放列表',
       add: '仅将当前歌曲加入播放列表'
     },
+    localMusicPlaylistByGroup: '本地音乐按分组播放',
+    localMusicPlaylistByGroupDesc: '开启时点击歌曲只加载所在文件夹分组的歌曲到播放列表；关闭时为累计模式：点分组 1 装分组 1，再点分组 2 把分组 2 追加进去，逐组累计',
     quality: '音质设置',
     qualityDesc: '选择音乐播放音质（不确保有效）',
     qualityOptions: {
@@ -101,6 +106,12 @@ export default {
       moveDown: '下移',
       editVars: '编辑变量',
       remove: '删除插件',
+      test: '检测音源（试解析一首歌）',
+      confirmRemove: '再点一次确认删除',
+      testing: '正在检测 {name}…',
+      testOk: '{name} 检测通过：已返回播放链接',
+      testFail: '{name} 检测失败：未返回播放链接（源可能失效）',
+      testBadScript: '{name} 检测失败：脚本装载异常',
       varsHint: '变量保存后立即生效，重新播放歌曲即可应用',
       enabled: '已启用，参与音源解析',
       disabled: '未启用，勾选后参与音源解析'
@@ -115,6 +126,19 @@ export default {
     autoPlayDesc: '重新打开应用时是否自动继续播放',
     pureMode: '纯净模式',
     pureModeDesc: '播放页仅保留封面与歌词，隐藏角落控制按钮；可随时在此关闭',
+    offlineDownload: '离线下载',
+    offlineDownloadDesc: '开启后歌曲菜单与播放条出现下载按钮，歌曲保存到本机，无网络也能播放（默认关闭）',
+    backgroundPlay: '后台播放',
+    backgroundPlayDesc: '开启后锁屏/黑屏时音乐继续播放（顶部通知栏会显示常驻提示）',
+    apiBase: 'API 线路',
+    apiBaseDesc: '音乐接口服务器地址。默认线路失效时在此写入新地址立即生效；出于安全考虑已保存的地址不显示，只能重新写入覆盖',
+    apiBasePlaceholder: '输入新 API 地址（https://...）',
+    apiBaseSave: '保存',
+    apiBaseReset: '恢复默认线路',
+    apiBaseActive: '当前：自定义线路',
+    apiBaseDefault: '当前：默认线路',
+    apiBaseSaved: 'API 线路已更新',
+    apiBaseCleared: '已恢复默认线路',
     audioDevice: '音频输出设备',
     audioDeviceDesc: '选择音频输出设备，如扬声器、耳机或蓝牙设备',
     testAudio: '测试',

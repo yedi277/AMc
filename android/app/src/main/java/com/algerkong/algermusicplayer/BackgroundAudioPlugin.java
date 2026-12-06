@@ -1,0 +1,130 @@
+package com.algerkong.algermusicplayer;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/**
+ * 后台播放开关插件：由渲染层设置页通过 Capacitor.Plugins.BackgroundAudio 调用。
+ */
+@CapacitorPlugin(name = "BackgroundAudio")
+public class BackgroundAudioPlugin extends Plugin {
+
+    @Override
+    public void load() {
+        // 注入服务侧回传通道：媒体会话控制事件 → notifyListeners → JS
+        BackgroundAudioService.setPluginInstance(this);
+    }
+
+    /** 服务回调 JS 的唯一入口：耳机/通知栏控制事件 */
+    public void emitMediaControl(String action, double seekMs) {
+        JSObject data = new JSObject();
+        data.put("action", action);
+        data.put("seekTime", seekMs);
+        notifyListeners("mediaControl", data);
+    }
+
+    @PluginMethod
+    public void enable(PluginCall call) {
+        Intent intent = new Intent(getContext(), BackgroundAudioService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(intent);
+        } else {
+            getContext().startService(intent);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void disable(PluginCall call) {
+        getContext().stopService(new Intent(getContext(), BackgroundAudioService.class));
+        call.resolve();
+    }
+
+    /**
+     * JS 推送歌曲信息到原生媒体会话（正常版）：
+     * 耳机线控、蓝牙 AVRCP、锁屏媒体控件据此显示歌曲信息。
+     */
+    @PluginMethod
+    public void updateMetadata(PluginCall call) {
+        String title = call.getString("title");
+        String artist = call.getString("artist");
+        String album = call.getString("album");
+        Double durationMs = call.getDouble("durationMs");
+        // 未开启前台服务时自动拉起：媒体会话必须挂在运行中的服务上
+        if (!BackgroundAudioService.isRunning()) {
+            startServiceInternal();
+        }
+        BackgroundAudioService.notifyMetadata(
+                title, artist, album,
+                durationMs == null ? 0 : durationMs.longValue());
+        call.resolve();
+    }
+
+    /**
+     * JS 推送播放状态到原生媒体会话（正常版）：
+     * playing / positionMs / durationMs，耳机播放暂停键按此状态切换。
+     */
+    @PluginMethod
+    public void updatePlaybackState(PluginCall call) {
+        Boolean playing = call.getBoolean("playing");
+        Double positionMs = call.getDouble("positionMs");
+        Double durationMs = call.getDouble("durationMs");
+        if (Boolean.TRUE.equals(playing) && !BackgroundAudioService.isRunning()) {
+            startServiceInternal();
+        }
+        BackgroundAudioService.notifyPlaybackState(
+                Boolean.TRUE.equals(playing),
+                positionMs == null ? 0 : positionMs.longValue(),
+                durationMs == null ? 0 : durationMs.longValue());
+        call.resolve();
+    }
+
+    private void startServiceInternal() {
+        try {
+            Intent intent = new Intent(getContext(), BackgroundAudioService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
+        } catch (Exception ignored) {
+            // 服务拉起失败不影响播放
+        }
+    }
+
+    /**
+     * 请求电池优化豁免：激进 ROM 会在锁屏后冻结/杀掉无豁免的 App，
+     * 导致前台服务 + 唤醒锁仍被中断。已在豁免名单则直接返回，不弹窗。
+     */
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        PowerManager pm =
+                (PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+        String pkg = getContext().getPackageName();
+        if (pm != null && pm.isIgnoringBatteryOptimizations(pkg)) {
+            call.resolve();
+            return;
+        }
+        try {
+            Intent intent =
+                    new Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:" + pkg));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            call.reject("请求电池优化豁免失败: " + e.getMessage());
+            return;
+        }
+        call.resolve();
+    }
+}

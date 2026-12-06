@@ -13,7 +13,7 @@
     <slot name="operating"></slot>
 
     <song-item-dropdown
-      v-if="isElectron"
+      v-if="menuVisible"
       :item="item"
       :show="showDropdown"
       :x="dropdownX"
@@ -34,7 +34,10 @@
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue';
+
 import { useSongItem } from '@/hooks/useSongItem';
+import { isCapacitorNative } from '@/services/offlineDownload';
 import type { SongResult } from '@/types/music';
 import { isElectron } from '@/utils';
 
@@ -50,6 +53,9 @@ const props = defineProps<{
 }>();
 
 const emits = defineEmits(['play', 'select', 'remove-song']);
+
+// 菜单入口：Electron 桌面（右键）+ Capacitor App（长按触发的 contextmenu）
+const menuVisible = computed(() => isElectron || isCapacitorNative);
 
 // 使用公共逻辑
 const {
@@ -109,7 +115,8 @@ defineExpose({
   isFavorite,
   isDislike,
   artists,
-  isHovering
+  isHovering,
+  downloadMusic
 });
 </script>
 

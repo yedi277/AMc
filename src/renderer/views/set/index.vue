@@ -38,6 +38,14 @@
           <playback-tab />
         </div>
 
+        <div v-show="currentSection === 'source'" class="animate-fade-in">
+          <source-tab />
+        </div>
+
+        <div v-show="currentSection === 'cache'" class="animate-fade-in">
+          <cache-tab />
+        </div>
+
         <div v-show="currentSection === 'application'" class="animate-fade-in">
           <application-tab />
         </div>
@@ -48,14 +56,6 @@
 
         <div v-show="currentSection === 'system'" class="animate-fade-in">
           <system-tab />
-        </div>
-
-        <div v-show="currentSection === 'about'" class="animate-fade-in">
-          <about-tab />
-        </div>
-
-        <div v-show="currentSection === 'donation'" class="animate-fade-in">
-          <donation-tab />
         </div>
 
         <div class="h-20"></div>
@@ -78,12 +78,12 @@ import { isElectron } from '@/utils';
 import config from '../../../../package.json';
 import { createDefaultAppUpdateState } from '../../../shared/appUpdate';
 import { SETTINGS_DATA_KEY, SETTINGS_DIALOG_KEY, SETTINGS_MESSAGE_KEY } from './keys';
-import AboutTab from './tabs/AboutTab.vue';
 import ApplicationTab from './tabs/ApplicationTab.vue';
 import BasicTab from './tabs/BasicTab.vue';
-import DonationTab from './tabs/DonationTab.vue';
+import CacheTab from './tabs/CacheTab.vue';
 import NetworkTab from './tabs/NetworkTab.vue';
 import PlaybackTab from './tabs/PlaybackTab.vue';
+import SourceTab from './tabs/SourceTab.vue';
 import SystemTab from './tabs/SystemTab.vue';
 
 const settingsStore = useSettingsStore();
@@ -134,24 +134,30 @@ provide(SETTINGS_DIALOG_KEY, dialog);
 type SettingSectionConfig = {
   id: string;
   electron?: boolean;
+  /** 仅 Web/安卓端显示 */
+  webOnly?: boolean;
 };
 
 const settingSections: SettingSectionConfig[] = [
   { id: 'basic' },
   { id: 'playback' },
+  { id: 'source' },
+  { id: 'cache', webOnly: true },
   { id: 'application', electron: true },
   { id: 'network', electron: true },
-  { id: 'system', electron: true },
-  { id: 'about' },
-  { id: 'donation' }
+  { id: 'system', electron: true }
 ];
 
 const navSections = computed(() => {
   return settingSections
-    .filter((section) => !section.electron || isElectron)
+    .filter(
+      (section) =>
+        (section.electron ? isElectron : true) && (section.webOnly ? !isElectron : true)
+    )
     .map((section) => ({
       id: section.id,
-      title: t(`settings.sections.${section.id}`)
+      // 缓存分类仅中文（用户要求只保留中文）
+      title: section.id === 'cache' ? '缓存' : t(`settings.sections.${section.id}`)
     }));
 });
 
@@ -176,6 +182,13 @@ onMounted(() => {
   }
   if (!['lru', 'fifo'].includes(setData.value.diskCacheCleanupPolicy)) {
     setData.value = { ...setData.value, diskCacheCleanupPolicy: 'lru' };
+  }
+  // Web 端缓存大类默认值
+  if (!setData.value.webCacheLimitMB) {
+    setData.value = { ...setData.value, webCacheLimitMB: 1024 };
+  }
+  if (setData.value.webCacheAutoClean === undefined) {
+    setData.value = { ...setData.value, webCacheAutoClean: true };
   }
 });
 </script>

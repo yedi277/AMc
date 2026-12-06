@@ -1,0 +1,10 @@
+name = "alger-music-web"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "dist"
+not_found_handling = "single-page-application"
+
+routes = [
+  { pattern = "music.527733.xyz/*", zone_id = "56f010ca2146cf531bc6c1af2027ba59" }
+]

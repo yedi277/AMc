@@ -20,12 +20,17 @@
   "fontScope": "global",
   "autoPlay": false,
   "singleSongPlayMode": "replace",
+  "localMusicPlaylistByGroup": true,
   "downloadPath": "",
   "language": "zh-CN",
   "alwaysShowDownloadButton": false,
   "unlimitedDownload": false,
   "enableMusicUnblock": true,
-  "enabledMusicSources": ["migu", "kugou", "pyncmd"],
+  "enabledMusicSources": [
+    "migu",
+    "kugou",
+    "pyncmd"
+  ],
   "showTopAction": false,
   "contentZoomFactor": 1,
   "autoTheme": false,
@@ -42,5 +47,8 @@
   "enableDiskCache": true,
   "diskCacheDir": "",
   "diskCacheMaxSizeMB": 4096,
-  "diskCacheCleanupPolicy": "lru"
+  "diskCacheCleanupPolicy": "lru",
+  "elnkMode": false,
+  "webCacheLimitMB": 1024,
+  "webCacheAutoClean": true
 }

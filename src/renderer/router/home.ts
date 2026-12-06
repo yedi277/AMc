@@ -97,7 +97,7 @@ const layoutRouter = [
       title: 'comp.localMusic',
       icon: 'ri-folder-music-fill',
       keepAlive: true,
-      isMobile: false,
+      isMobile: true,
       electronOnly: true,
       hideInSidebar: true
     },

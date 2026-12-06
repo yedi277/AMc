@@ -113,6 +113,22 @@ export const getSongUrl = async (
       return await resolveCachedPlaybackUrl(songData.playMusicUrl, songData);
     }
 
+    // 离线优先（Capacitor 环境 + 离线开关开启 + 已下载）：直接播本地文件。
+    // isDownloaded=true 是下载用途，需要在线直链，跳过离线命中。
+    if (!isElectron && !isDownloaded) {
+      try {
+        const { useDownloadStore } = await import('@/store/modules/download');
+        const downloadStore = useDownloadStore();
+        const offlineRecord = downloadStore.findOffline(numericId);
+        if (offlineRecord) {
+          const { offlineDownloadEngine } = await import('@/services/offlineDownload');
+          return await offlineDownloadEngine.getPlayableUrl(offlineRecord.filename);
+        }
+      } catch {
+        /* 离线命中失败则走在线链路 */
+      }
+    }
+
     const result = await resolveSong(cloneDeep(songData), { isDownload: isDownloaded });
     ensureRequestValid();
 

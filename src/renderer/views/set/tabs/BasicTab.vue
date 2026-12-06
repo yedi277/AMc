@@ -29,6 +29,18 @@
       </template>
     </setting-item>
 
+    <!-- E-lnk 墨水屏模式（非 Electron）：超简化, 无动画 -->
+    <setting-item
+      v-if="!isElectron"
+      :title="t('settings.basic.eInkMode')"
+      :description="t('settings.basic.eInkModeDesc')"
+    >
+      <n-switch :value="setData.elnkMode === true" @update:value="onEInkChange">
+        <template #checked>{{ t('common.on') }}</template>
+        <template #unchecked>{{ t('common.off') }}</template>
+      </n-switch>
+    </setting-item>
+
     <setting-item
       :title="t('settings.basic.language')"
       :description="t('settings.basic.languageDesc')"
@@ -202,6 +214,7 @@ import CookieSettingsModal from '@/components/settings/CookieSettingsModal.vue';
 import { useSettingsStore } from '@/store/modules/settings';
 import { useUserStore } from '@/store/modules/user';
 import { isElectron, isMobile } from '@/utils';
+import { applyEInkMode } from '@/utils/einkMode';
 import { clearLoginStatus } from '@/utils/auth';
 
 import { SETTINGS_DATA_KEY, SETTINGS_MESSAGE_KEY } from '../keys';
@@ -231,6 +244,12 @@ const isDarkTheme = computed({
 
 const handleAutoThemeChange = (value: boolean) => {
   settingsStore.setAutoTheme(value);
+};
+
+// E-lnk 墨水屏模式: 立即生效并持久化
+const onEInkChange = (value: boolean) => {
+  setData.value = { ...setData.value, elnkMode: value };
+  applyEInkMode(value);
 };
 
 const gpuAccelerationChanged = ref(false);

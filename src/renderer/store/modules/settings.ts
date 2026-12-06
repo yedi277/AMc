@@ -35,6 +35,20 @@ export const useSettingsStore = defineStore('settings', () => {
   // 先声明 setData ref 但不初始化
   const setData = ref<any>({});
 
+  // Web/APK 端持久化防抖: 设置里含音源插件完整脚本(可达数 MB), 同步 stringify+setItem
+  // 会在弱 CPU(墨水屏)上卡死主线程数秒; 合并多次写入, 600ms 后一次性落盘
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  const persistSettings = (snapshot: any) => {
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      try {
+        localStorage.setItem('appSettings', JSON.stringify(snapshot));
+      } catch (error) {
+        console.error('设置持久化失败:', error);
+      }
+    }, 600);
+  };
+
   // 先定义 setSetData 函数
   const setSetData = (data: any) => {
     // 合并现有设置和新设置
@@ -43,12 +57,13 @@ export const useSettingsStore = defineStore('settings', () => {
       ...data
     };
 
+    const cloned = cloneDeep(mergedData);
     if (isElectron) {
-      window.electron.ipcRenderer.send('set-store-value', 'set', cloneDeep(mergedData));
+      window.electron.ipcRenderer.send('set-store-value', 'set', cloned);
     } else {
-      localStorage.setItem('appSettings', JSON.stringify(cloneDeep(mergedData)));
+      persistSettings(cloned);
     }
-    setData.value = cloneDeep(mergedData);
+    setData.value = cloned;
   };
 
   // 初始化时先从存储中读取设置

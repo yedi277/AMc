@@ -1,6 +1,5 @@
 <template>
   <n-dropdown
-    v-if="isElectron"
     :show="show"
     :x="x"
     :y="y"
@@ -162,11 +161,16 @@ const dropdownOptions = computed<MenuOption[]>(() => {
       key: 'download',
       icon: () => h('i', { class: 'iconfont ri-download-line' })
     },
-    {
-      label: t('songItem.menu.downloadLyric'),
-      key: 'downloadLyric',
-      icon: () => h('i', { class: 'iconfont ri-file-text-line' })
-    },
+    // 歌词落盘依赖 Electron 主进程，Capacitor App 内不显示
+    ...(isElectron
+      ? [
+          {
+            label: t('songItem.menu.downloadLyric'),
+            key: 'downloadLyric',
+            icon: () => h('i', { class: 'iconfont ri-file-text-line' })
+          } as MenuOption
+        ]
+      : []),
     {
       // 不做灰色禁用：点击时提示不可用原因，避免用户不知道"为什么用不了"（#706）
       label: t('songItem.menu.addToPlaylist'),

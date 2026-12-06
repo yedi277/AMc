@@ -1,6 +1,12 @@
 import type { AudioOutputDevice } from '@/types/audio';
 import type { SongResult } from '@/types/music';
 import { getImgUrl, isElectron } from '@/utils';
+import { resolveLocalUrl } from '@/utils/localFileUrl';
+
+import {
+  updateNativeMediaMetadata,
+  updateNativeMediaPlaybackState
+} from './backgroundAudio';
 
 class AudioService {
   private audio: HTMLAudioElement;
@@ -180,14 +186,31 @@ class AudioService {
         album: album || '',
         artwork
       });
+
+      // 正常版：同步推送到原生媒体会话（耳机/蓝牙线控 + 系统媒体通知）
+      // 时长不在此传（此时 audio.duration 可能未就绪），由 updateMediaSessionState 持续修正
+      updateNativeMediaMetadata({
+        title: track.name || '',
+        artist: artists ? artists.join(',') : '',
+        album: album || ''
+      });
     } catch (error) {
       console.error('更新媒体会话元数据时出错:', error);
     }
   }
 
   private updateMediaSessionState(isPlaying: boolean) {
-    if (!('mediaSession' in navigator)) return;
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    }
+    // 正常版：同步播放状态到原生媒体会话（耳机播放/暂停键切换依据）
+    updateNativeMediaPlaybackState({
+      playing: isPlaying,
+      positionMs: Math.round(this.audio.currentTime * 1000),
+      durationMs: isFinite(this.audio.duration)
+        ? Math.round(this.audio.duration * 1000)
+        : 0
+    });
     this.updateMediaSessionPositionState();
   }
 
@@ -434,13 +457,46 @@ class AudioService {
 
   // ==================== Playback Control ====================
 
-  public play(
-    url: string,
+  /** 最近一次由 toPlayableUrl 创建的 blob objectURL（切歌时释放） */
+  private lastObjectUrl: string | null = null;
+
+  /**
+   * _capacitor_file_ 地址转 blob objectURL。
+   * audio 元素走浏览器媒体管线，在部分老 WebView（如 Chrome 79）上加载
+   * WebView 拦截流（shouldInterceptRequest）会直接报错；fetch 走普通请求链路
+   * 不受影响。这里统一 fetch → blob → objectURL 再喂给 audio，兼容性最稳。
+   * 非 _capacitor_file_ 地址原样返回；转换失败也原样返回（走原生加载兜底）。
+   */
+  private async toPlayableUrl(url: string): Promise<string> {
+    if (!url || !url.includes('/_capacitor_file_/')) return url;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return url;
+      const blob = await res.blob();
+      if (this.lastObjectUrl) {
+        try {
+          URL.revokeObjectURL(this.lastObjectUrl);
+        } catch {
+          /* 已释放忽略 */
+        }
+      }
+      this.lastObjectUrl = URL.createObjectURL(blob);
+      return this.lastObjectUrl;
+    } catch (error) {
+      console.warn('[audioService] 本地文件转 blob 失败，回退原始地址:', error);
+      return url;
+    }
+  }
+
+  public async play(
+    rawUrl: string,
     track: SongResult,
     isPlay: boolean = true,
     seekTime?: number,
     _existingSound?: HTMLAudioElement
   ): Promise<HTMLAudioElement> {
+    // Capacitor 环境：local://（本地音乐/离线歌曲）转成 WebView 可加载的 _capacitor_file_ 地址
+    const url = await this.toPlayableUrl(resolveLocalUrl(rawUrl));
     if (!url || !track) {
       return Promise.reject(new Error('缺少必要参数: url和track'));
     }

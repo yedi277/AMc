@@ -2,6 +2,7 @@
   <responsive-modal
     v-model="visible"
     :title="t('settings.playback.musicSources')"
+    :inline="inline"
     @close="handleClose"
   >
     <div class="flex flex-col h-full">
@@ -13,7 +14,12 @@
         </span>
       </div>
 
-      <div class="h-[420px] overflow-y-auto overscroll-contain">
+      <!-- 弹窗模式: 内部滚动(限高62vh); 内联模式: 完整展开随页面滚动(e-ink 嵌套滚动滑不动) -->
+      <div
+        class="flex-1 min-h-0 overscroll-contain"
+        :class="inline ? '' : 'overflow-y-auto'"
+        :style="inline ? '' : 'max-height: 62vh'"
+      >
         <template v-for="group in sourceGroups" :key="group.key">
           <p
             class="px-1 pt-3 pb-1 text-[11px] font-medium text-gray-400 dark:text-gray-500 first:pt-1"
@@ -22,7 +28,7 @@
           </p>
           <div class="divide-y divide-gray-100 dark:divide-white/5">
             <template v-for="source in group.rows" :key="source.key">
-              <div class="group flex items-center gap-3 py-2.5 px-1">
+              <div class="group flex items-center gap-3 py-3.5 px-1">
                 <!-- 序号（启用中才有，传达解析优先级）；停用显示图标 -->
                 <span
                   v-if="orderNumberOf(source.key)"
@@ -64,13 +70,32 @@
                   </p>
                 </div>
 
-                <!-- hover 操作（customApi 配置 / 插件排序·变量·删除） -->
+                <!-- 操作（customApi 配置 / 插件测试·排序·变量·删除）；触屏端常显，桌面端 hover 显示 -->
                 <div
-                  class="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                  class="flex items-center gap-1 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity"
                 >
                   <button
-                    v-if="source.key === 'customApi'"
-                    class="p-1.5 rounded-lg text-gray-400 hover:text-violet-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    v-if="source.kind === 'plugin'"
+                    class="p-2 rounded-lg text-gray-400 hover:text-emerald-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    :title="t('settings.playback.pluginSources.test')"
+                    @click="testPlugin(source)"
+                  >
+                    <i
+                      class="text-base"
+                      :class="
+                        testingKey === source.key
+                          ? 'ri-loader-4-line animate-spin'
+                          : testOkKey === source.key
+                            ? 'ri-checkbox-circle-line text-emerald-500'
+                            : testFailKey === source.key
+                              ? 'ri-close-circle-line text-red-500'
+                              : 'ri-play-circle-line'
+                      "
+                    ></i>
+                  </button>
+                  <button
+                    v-if="source.key === 'customApi' && hasLocalImportApi"
+                    class="p-2 rounded-lg text-gray-400 hover:text-violet-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
                     :title="t('settings.playback.customApi.importConfig')"
                     @click="importCustomApi"
                   >
@@ -78,7 +103,7 @@
                   </button>
                   <template v-if="source.kind === 'plugin'">
                     <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      class="p-2 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       :disabled="source.first"
                       :title="t('settings.playback.pluginSources.moveUp')"
                       @click="moveSource(source.key, -1)"
@@ -86,7 +111,7 @@
                       <i class="ri-arrow-up-line text-sm"></i>
                     </button>
                     <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      class="p-2 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       :disabled="source.last"
                       :title="t('settings.playback.pluginSources.moveDown')"
                       @click="moveSource(source.key, 1)"
@@ -95,18 +120,33 @@
                     </button>
                     <button
                       v-if="source.vars?.length"
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-cyan-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                      class="p-2 rounded-lg text-gray-400 hover:text-cyan-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
                       :title="t('settings.playback.pluginSources.editVars')"
                       @click="toggleVarsEditor(source.pluginId!)"
                     >
                       <i class="ri-settings-3-line text-sm"></i>
                     </button>
+                    <!-- 删除：两段式防误触（第一次点变红确认态，4 秒内再点才真删） -->
                     <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
-                      :title="t('settings.playback.pluginSources.remove')"
+                      class="p-2 rounded-lg transition-colors"
+                      :class="
+                        confirmDeleteKey === source.key
+                          ? 'text-red-500 bg-red-50 dark:bg-red-500/10 animate-pulse'
+                          : 'text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-white/10'
+                      "
+                      :title="
+                        confirmDeleteKey === source.key
+                          ? t('settings.playback.pluginSources.confirmRemove')
+                          : t('settings.playback.pluginSources.remove')
+                      "
                       @click="removePlugin(source)"
                     >
-                      <i class="ri-delete-bin-line text-sm"></i>
+                      <i
+                        class="text-sm"
+                        :class="
+                          confirmDeleteKey === source.key ? 'ri-error-warning-line' : 'ri-delete-bin-line'
+                        "
+                      ></i>
                     </button>
                   </template>
                 </div>
@@ -191,7 +231,7 @@
           >
             {{ t('settings.playback.pluginSources.importBtn') }}
           </s-btn>
-          <s-btn :disabled="isImportingPlugin" @click="importFromFile">
+          <s-btn v-if="hasLocalImportApi" :disabled="isImportingPlugin" @click="importFromFile">
             <i class="ri-folder-line text-sm"></i>
             {{ t('settings.playback.pluginSources.importLocal') }}
           </s-btn>
@@ -233,6 +273,11 @@ const props = defineProps({
   sources: {
     type: Array as () => Platform[],
     default: () => ['pyncmd'] as Platform[]
+  },
+  // 内联展开模式(true=平铺渲染不弹窗, 专用版用; false=弹窗模式, 正常版用)
+  inline: {
+    type: Boolean,
+    default: false
   }
 });
 
@@ -243,6 +288,10 @@ const { t } = useI18n();
 const settingsStore = useSettingsStore();
 const message = useMessage();
 const visible = ref(props.show);
+// 本地文件导入/自定义API配置导入依赖 Electron IPC, Web/APK 端隐藏相关按钮
+const hasLocalImportApi =
+  typeof window.api?.importMusicSourcePlugin === 'function' &&
+  typeof window.api?.importCustomApiPlugin === 'function';
 const selectedSources = ref<Platform[]>([...props.sources]);
 const { providers } = useMusicSourceRegistry();
 
@@ -356,6 +405,17 @@ const moveSource = (key: string, direction: -1 | 1) => {
 
 const removePlugin = (source: SourceRow) => {
   if (!source.pluginId) return;
+  // 两段式防误触：第一次点击进入确认态（4 秒超时自动复位），再点才真删
+  if (confirmDeleteKey.value !== source.key) {
+    confirmDeleteKey.value = source.key;
+    if (confirmDeleteTimer) clearTimeout(confirmDeleteTimer);
+    confirmDeleteTimer = setTimeout(() => {
+      confirmDeleteKey.value = null;
+    }, 4000);
+    return;
+  }
+  if (confirmDeleteTimer) clearTimeout(confirmDeleteTimer);
+  confirmDeleteKey.value = null;
   MusicSourcePluginStore.removePlugin(source.pluginId);
   if (varsEditorId.value === source.pluginId) varsEditorId.value = null;
   const index = selectedSources.value.indexOf(source.key as Platform);
@@ -365,6 +425,54 @@ const removePlugin = (source: SourceRow) => {
   persistSelection();
   message.success(t('settings.playback.pluginSources.removed', { name: source.label || '' }));
 };
+
+// ==================== 音源检测（试解析一首固定曲目） ====================
+const TEST_SONG = { id: 186016, name: '晴天', singer: '周杰伦', source: 'netease' };
+const testingKey = ref<string | null>(null);
+const testOkKey = ref<string | null>(null);
+const testFailKey = ref<string | null>(null);
+
+const testPlugin = async (source: SourceRow) => {
+  if (!source.pluginId || testingKey.value) return;
+  testingKey.value = source.key;
+  testOkKey.value = null;
+  testFailKey.value = null;
+  try {
+    const { getPluginSandboxRunner } = await import('@/services/musicSource/PluginSandboxRunner');
+    const plugins = MusicSourcePluginStore.getPlugins();
+    const plugin = plugins.find((p) => p.id === source.pluginId);
+    if (!plugin) throw new Error('plugin not found');
+    const runner = await getPluginSandboxRunner(plugin);
+    const media = await Promise.race([
+      runner.getMediaSource(TEST_SONG as any, 'higher'),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000))
+    ]);
+    if (media?.url) {
+      testOkKey.value = source.key;
+      message.success(
+        t('settings.playback.pluginSources.testOk', { name: source.label || '' })
+      );
+    } else {
+      testFailKey.value = source.key;
+      message.warning(
+        t('settings.playback.pluginSources.testFail', { name: source.label || '' })
+      );
+    }
+  } catch (error) {
+    testFailKey.value = source.key;
+    message.warning(t('settings.playback.pluginSources.testBadScript', { name: source.label || '' }));
+  } finally {
+    testingKey.value = null;
+    // 5 秒后复位图标状态
+    setTimeout(() => {
+      if (testOkKey.value === source.key) testOkKey.value = null;
+      if (testFailKey.value === source.key) testFailKey.value = null;
+    }, 5000);
+  }
+};
+
+let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
+const confirmDeleteKey = ref<string | null>(null);
 
 const toggleVarsEditor = (pluginId: string) => {
   varsEditorId.value = varsEditorId.value === pluginId ? null : pluginId;
@@ -402,6 +510,10 @@ const installSource = async (content: string, options: { name?: string; sourceUr
 
 const importFromFile = async () => {
   try {
+    if (typeof window.api?.importMusicSourcePlugin !== 'function') {
+      message.error(t('settings.playback.lxMusic.scripts.invalidUrl'));
+      return;
+    }
     const result = await window.api.importMusicSourcePlugin();
     if (result?.content) {
       await installSource(result.content, { name: result.name });
@@ -424,8 +536,19 @@ const importFromUrl = async () => {
 
   isImportingPlugin.value = true;
   try {
-    const result = await window.api.fetchMusicSourcePlugin(url);
-    await installSource(result.content, { name: result.name, sourceUrl: result.url });
+    let content = '';
+    let name = '';
+    if (typeof window.api?.fetchMusicSourcePlugin === 'function') {
+      const result = await window.api.fetchMusicSourcePlugin(url);
+      content = result.content;
+      name = result.name || '';
+    } else {
+      // Web/APK：无 Electron IPC，直接 fetch 脚本
+      const res = await fetch(url, { redirect: 'follow' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      content = await res.text();
+    }
+    await installSource(content, { name, sourceUrl: url });
     pluginUrl.value = '';
   } catch (error: any) {
     console.error('从 URL 导入音源插件失败:', error);

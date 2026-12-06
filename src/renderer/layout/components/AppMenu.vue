@@ -2,7 +2,8 @@
   <div>
     <!-- menu -->
     <div class="app-menu" :class="{ 'app-menu-expanded': settingsStore.setData.isMenuExpanded }">
-      <div class="app-menu-header">
+      <!-- App 内（Capacitor）平板模式：顶部的应用头像 logo 无实际作用，隐藏 -->
+      <div v-if="!isCapacitorNative" class="app-menu-header">
         <div class="app-menu-logo" @click="toggleMenu">
           <img :src="icon" class="w-9 h-9" alt="logo" />
         </div>
@@ -43,6 +44,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
 import icon from '@/assets/icon.png';
+import { isCapacitorNative } from '@/services/offlineDownload';
 import { useSettingsStore } from '@/store';
 import { isMobile } from '@/utils';
 

@@ -74,6 +74,15 @@
             @click.stop="onToggleFavorite"
           ></i>
         </div>
+        <!-- 下载按钮：缓存歌→挪到正式下载目录；普通歌→App 内且设置开启离线下载时显示 -->
+        <div
+          v-if="showRowDownload || isCacheSong"
+          class="song-item-operating-list-download"
+          :title="isCacheSong ? '转为下载' : '下载'"
+          @click.stop="onDownloadMusic"
+        >
+          <i :class="isCacheSong ? 'ri-download-cloud-fill' : 'ri-download-2-line'"></i>
+        </div>
         <div
           class="song-item-operating-list-play bg-gray-300 dark:bg-gray-800 animate__animated"
           :class="{ 'bg-green-600': isPlaying, animate__flipInY: playLoading }"
@@ -88,16 +97,18 @@
 </template>
 
 <script lang="ts" setup>
-import { NCheckbox, NEllipsis, NImage } from 'naive-ui';
+import { NCheckbox, NEllipsis, NImage, createDiscreteApi } from 'naive-ui';
 import { computed, ref } from 'vue';
 
-import { usePlayerStore } from '@/store';
+import { isCapacitorNative } from '@/services/offlineDownload';
+import { usePlayerStore, useSettingsStore } from '@/store';
 import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
 
 import BaseSongItem from './BaseSongItem.vue';
 
 const playerStore = usePlayerStore();
+const settingsStore = useSettingsStore();
 
 const props = withDefaults(
   defineProps<{
@@ -141,6 +152,34 @@ const onToggleFavorite = (event: Event) => {
 };
 const onPlayMusic = () => {
   baseItem.value?.handlePlay(props.item);
+};
+
+/** 行内下载按钮：App 内 + 设置里离线下载开关开启时显示，本地歌曲不需要 */
+const showRowDownload = computed(
+  () =>
+    isCapacitorNative &&
+    settingsStore.setData.offlineDownload === true &&
+    !props.item.playMusicUrl?.startsWith('local://')
+);
+
+/** 推荐缓存歌曲（本地音乐扫描 Download/Music/cache 时由列表页打标记） */
+const isCacheSong = computed(() => (props.item as any).__isCache === true);
+const onDownloadMusic = async () => {
+  // 缓存歌：挪到正式下载目录 Download/Music
+  if (isCacheSong.value) {
+    const { useDownloadStore } = await import('@/store/modules/download');
+    const downloadStore = useDownloadStore();
+    const record = downloadStore.findOfflineByFilename((props.item as any).__cacheFilename);
+    if (!record) return;
+    const moved = await downloadStore.offlineMoveToDownload(record);
+    if (moved) {
+      (props.item as any).__isCache = false;
+      const { message: toast } = createDiscreteApi(['message']);
+      toast.success('已转为下载（Download/Music）');
+    }
+    return;
+  }
+  baseItem.value?.downloadMusic?.(props.item);
 };
 </script>
 
@@ -220,6 +259,24 @@ const onPlayMusic = () => {
 
       .like-active {
         color: rgb(239 68 68) !important;
+      }
+    }
+
+    &-download {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+
+      .ri-download-2-line {
+        font-size: 1rem;
+        color: rgb(107 114 128); /* text-gray-500 */
+        transition-property: transform;
+        transition-duration: 0.15s;
+
+        &:hover {
+          transform: scale(1.1);
+          color: rgb(16 185 129); /* hover:text-emerald-500 */
+        }
       }
     }
 

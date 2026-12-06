@@ -11,6 +11,8 @@ export default defineConfig({
   base: './',
   // 项目src
   root: resolve('src/renderer'),
+  // env 文件（.env.production.local 等）仍从项目根目录读取
+  envDir: resolve('.'),
   resolve: {
     alias: {
       '@': resolve('src/renderer'),

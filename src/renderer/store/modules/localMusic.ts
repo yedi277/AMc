@@ -7,6 +7,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
 import useIndexedDB from '@/hooks/IndexDBHook';
+import { isCapacitorNative, IS_SPECIAL_EDITION } from '@/services/offlineDownload';
 import type { LocalMusicEntry } from '@/types/localMusic';
 import { removeStaleEntries } from '@/utils/localMusicUtils';
 
@@ -72,6 +73,8 @@ export const useLocalMusicStore = defineStore(
     // ==================== 状态 ====================
     /** 已配置的文件夹路径列表 */
     const folderPaths = ref<string[]>([]);
+    /** 被手动屏蔽的文件夹路径列表（屏蔽后扫描跳过、歌曲清除） */
+    const blockedFolders = ref<string[]>([]);
     /** 本地音乐列表（从 IndexedDB 加载） */
     const musicList = ref<LocalMusicEntry[]>([]);
     /** 是否正在扫描 */
@@ -153,6 +156,48 @@ export const useLocalMusicStore = defineStore(
     }
 
     /**
+     * 屏蔽文件夹：扫描时跳过，同时从列表/缓存清除其下所有歌曲
+     * @param path 要屏蔽的文件夹路径
+     */
+    async function blockFolder(path: string): Promise<void> {
+      if (path && !blockedFolders.value.includes(path)) {
+        blockedFolders.value.push(path);
+      }
+      try {
+        const localDB = await getDB();
+        const entries = await localDB.getAllData(LOCAL_MUSIC_STORE);
+        for (const entry of entries) {
+          if (isUnderFolder(entry.filePath, path)) {
+            await localDB.deleteData(LOCAL_MUSIC_STORE, entry.id);
+          }
+        }
+        musicList.value = await localDB.getAllData(LOCAL_MUSIC_STORE);
+      } catch (error) {
+        console.error('屏蔽文件夹后清理缓存失败:', error);
+      }
+    }
+
+    /**
+     * 解除屏蔽文件夹（下次扫描时恢复收录）
+     * @param path 要解除屏蔽的文件夹路径
+     */
+    function unblockFolder(path: string): void {
+      const index = blockedFolders.value.indexOf(path);
+      if (index !== -1) {
+        blockedFolders.value.splice(index, 1);
+      }
+    }
+
+    /**
+     * 判断文件夹是否被屏蔽（自身或任一上级目录在屏蔽名单中）
+     */
+    function isBlockedFolder(path: string): boolean {
+      return blockedFolders.value.some(
+        (blocked) => blocked === path || isUnderFolder(path, blocked)
+      );
+    }
+
+    /**
      * 扫描所有已配置的文件夹
      * 流程：IPC 扫描文件 → 增量对比 → 解析变更文件元数据 → 存入 IndexedDB → 更新列表
      */
@@ -189,8 +234,86 @@ export const useLocalMusicStore = defineStore(
         // 若一并跳过清理，删掉的歌曲会一直留在列表里（#742）
         const unreadableFolders: string[] = [];
 
-        // 遍历每个文件夹进行扫描
-        for (const folderPath of folderPaths.value) {
+        // ── Capacitor 正常版：MediaStore 全量扫描 ──
+        // Android 11+ Scoped Storage 封死了 Directory.ExternalStorage 的文件枚举
+        // （readdir 只能列目录、列不了文件，官方文档明确标注不可用），必须走系统
+        // 媒体库；专用版（Android 10 传统存储）保留 readdir 通道。
+        if (isCapacitorNative && !IS_SPECIAL_EDITION) {
+          const { scanAllAudio, buildEntryFromMediaStore, MIN_AUDIO_FILE_SIZE, openStorageSettings } =
+            await import('@/services/localMusicCapacitor');
+          const result = await scanAllAudio();
+          const effectiveFolders = folderPaths.value.filter((fp) => !isBlockedFolder(fp));
+          if (!result.granted) {
+            message.warning(
+              `未获得「音乐和音频」权限${result.error ? `（${result.error}）` : ''}，无法扫描本地音乐；已为你打开系统设置，请开启「音乐和音频」后重新扫描`
+            );
+            await openStorageSettings();
+            unreadableFolders.push(...effectiveFolders);
+          } else if (result.error) {
+            message.error(`媒体库查询失败: ${result.error}`);
+            unreadableFolders.push(...effectiveFolders);
+          } else {
+            for (const f of result.files) {
+              if (!effectiveFolders.some((fp) => isUnderFolder(f.path, fp))) continue;
+              // 被屏蔽的文件夹（含子文件夹）不收录
+              if (blockedFolders.value.some((b) => isUnderFolder(f.path, b))) continue;
+              // 小于 1MB 的铃声/提示音过滤
+              if (f.size > 0 && f.size < MIN_AUDIO_FILE_SIZE) continue;
+              diskFilePaths.add(f.path);
+              scanProgress.value += 1;
+              const cached = cachedMap.get(f.path);
+              if (!cached || cached.modifiedTime !== f.mtime) {
+                const entry = buildEntryFromMediaStore(f);
+                await localDB.saveData(LOCAL_MUSIC_STORE, entry);
+                cachedMap.set(entry.filePath, entry);
+              }
+            }
+          }
+        }
+
+        // 遍历每个文件夹进行扫描（屏蔽的文件夹跳过；正常版 Capacitor 已走 MediaStore）
+        for (const folderPath of isCapacitorNative && !IS_SPECIAL_EDITION
+          ? []
+          : folderPaths.value) {
+          if (isBlockedFolder(folderPath)) {
+            continue;
+          }
+          // ── Capacitor 分支（专用版）：渲染进程递归 readdir，文件名解析元数据 ──
+          if (isCapacitorNative) {
+            const { scanAudioFiles, buildEntryFromPath } = await import(
+              '@/services/localMusicCapacitor'
+            );
+            let scanned;
+            try {
+              scanned = await scanAudioFiles(folderPath);
+            } catch (error) {
+              console.error(`扫描文件夹失败: ${folderPath}`, error);
+              message.error(
+                `扫描失败: ${folderPath}（${error instanceof Error ? error.message : '可能没有存储权限'}）`
+              );
+              unreadableFolders.push(folderPath);
+              continue;
+            }
+            console.log(`[localMusic] Capacitor 扫描 ${folderPath}: ${scanned.length} 个音频文件`);
+
+            scanProgress.value += scanned.length;
+            for (const file of scanned) {
+              diskFilePaths.add(file.path);
+            }
+
+            // 增量：修改时间没变的文件不重建条目
+            for (const file of scanned) {
+              const cached = cachedMap.get(file.path);
+              if (!cached || cached.modifiedTime !== file.mtime) {
+                const entry = buildEntryFromPath(file);
+                await localDB.saveData(LOCAL_MUSIC_STORE, entry);
+                cachedMap.set(entry.filePath, entry);
+              }
+            }
+            continue;
+          }
+
+          // ── Electron 分支：主进程扫描 + 元数据解析 ──
           // 1. 调用 IPC 扫描文件夹，获取文件路径与修改时间
           let files: { path: string; modifiedTime: number }[];
           try {
@@ -264,6 +387,11 @@ export const useLocalMusicStore = defineStore(
 
         // 5. 从 IndexedDB 重新加载完整列表
         musicList.value = await localDB.getAllData(LOCAL_MUSIC_STORE);
+        // 弱机上扫描是异步长任务，给用户一个明确的结果反馈（0 首也提示，方便定位
+        // 是扫描没跑还是扫到 0 个文件）
+        message.info(
+          `扫描完成：${musicList.value.length} 首（本次扫描到 ${diskFilePaths.size} 个音频文件）`
+        );
       } catch (error) {
         console.error('扫描本地音乐失败:', error);
         message.error('扫描本地音乐失败');
@@ -314,14 +442,19 @@ export const useLocalMusicStore = defineStore(
 
         // 构建文件存在性映射
         const existsMap: Record<string, boolean> = {};
+        const { fileExists } = await import('@/services/localMusicCapacitor');
         for (const entry of allEntries) {
           try {
-            // 使用已有的 IPC 通道检查文件是否存在
-            const exists = await window.electron.ipcRenderer.invoke(
-              'check-file-exists',
-              entry.filePath
-            );
-            existsMap[entry.filePath] = exists !== false;
+            if (isCapacitorNative) {
+              existsMap[entry.filePath] = await fileExists(entry.filePath);
+            } else {
+              // 使用已有的 IPC 通道检查文件是否存在
+              const exists = await window.electron.ipcRenderer.invoke(
+                'check-file-exists',
+                entry.filePath
+              );
+              existsMap[entry.filePath] = exists !== false;
+            }
           } catch {
             // 检查失败时假设文件存在，避免误删
             existsMap[entry.filePath] = true;
@@ -349,6 +482,7 @@ export const useLocalMusicStore = defineStore(
     return {
       // 状态
       folderPaths,
+      blockedFolders,
       musicList,
       scanning,
       scanProgress,
@@ -356,6 +490,9 @@ export const useLocalMusicStore = defineStore(
       // 动作
       addFolder,
       removeFolder,
+      blockFolder,
+      unblockFolder,
+      isBlockedFolder,
       scanFolders,
       loadFromCache,
       removeEntry,
@@ -368,7 +505,7 @@ export const useLocalMusicStore = defineStore(
     persist: {
       key: 'local-music-store',
       storage: localStorage,
-      pick: ['folderPaths']
+      pick: ['folderPaths', 'blockedFolders']
     }
   }
 );

@@ -220,6 +220,17 @@ export function filterByKeyword(list: LocalMusicEntry[], keyword: string): Local
 }
 
 /**
+ * 判断文件路径是否位于指定文件夹下（含子目录）
+ * 兼容尾部带分隔符的文件夹路径与 Windows/Unix 两种分隔符
+ */
+export function isUnderFolder(filePath: string, folder: string): boolean {
+  if (!filePath.startsWith(folder)) return false;
+  if (folder.endsWith('/') || folder.endsWith('\\')) return true;
+  const next = filePath.charAt(folder.length);
+  return next === '/' || next === '\\';
+}
+
+/**
  * 增量扫描对比：找出新增或修改时间变更的文件
  * 对比扫描到的文件列表与缓存条目，返回需要重新解析的文件路径
  * @param files 扫描到的文件列表（包含路径和修改时间）

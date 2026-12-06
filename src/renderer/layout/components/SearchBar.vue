@@ -198,13 +198,6 @@
         </div>
       </div>
     </n-popover>
-
-    <!-- GitHub -->
-    <coffee :alipay-q-r="alipay" :wechat-q-r="wechat">
-      <button class="action-btn" @click="toGithub">
-        <i class="ri-github-fill" />
-      </button>
-    </coffee>
   </div>
 </template>
 
@@ -217,9 +210,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { getSearchKeyword } from '@/api/home';
 import { getUserDetail } from '@/api/login';
 import { getSearchSuggestions } from '@/api/search';
-import alipay from '@/assets/alipay.png';
-import wechat from '@/assets/wechat.png';
-import Coffee from '@/components/Coffee.vue';
 import { SEARCH_TYPES, USER_SET_OPTIONS } from '@/const/bar-const';
 import { useZoom } from '@/hooks/useZoom';
 import { useDownloadStore } from '@/store/modules/download';
@@ -228,6 +218,7 @@ import { useNavTitleStore } from '@/store/modules/navTitle';
 import { useSearchStore } from '@/store/modules/search';
 import { useSettingsStore } from '@/store/modules/settings';
 import { useUserStore } from '@/store/modules/user';
+import { isCapacitorNative } from '@/services/offlineDownload';
 import { getImgUrl, isElectron } from '@/utils';
 import { checkUpdate, UpdateResult } from '@/utils/update';
 
@@ -271,9 +262,18 @@ const showBackButton = computed(() => {
   if (!settingsStore.isMobile && meta.isMobile === false) return false;
   return meta.back === true;
 });
-const goBack = () => router.back();
+// 返回：优先返回上级（来源页）；没有上级历史时回首页
+const goBack = () => {
+  const back = (router.options.history.state as any)?.back;
+  if (back) {
+    router.back();
+  } else {
+    router.push('/');
+  }
+};
 
 // ── Tabs ──────────────────────────────────────────────
+// 顶部标签只在 PC/平板布局出现，保持完整导航（手机模式的简化在底部菜单 menu store 做）
 const tabs = computed(() => {
   const items = [
     { key: 'home', label: t('comp.home'), path: '/', icon: 'ri-home-4-fill' },
@@ -292,9 +292,16 @@ const tabs = computed(() => {
       path: '/local-music',
       icon: 'ri-folder-music-fill',
       electronOnly: true
-    }
+    },
+    {
+      key: 'history',
+      label: t('comp.history'),
+      path: '/history',
+      icon: 'ri-heart-3-fill'
+    },
+    { key: 'user', label: t('comp.user'), path: '/user', icon: 'ri-user-3-fill' }
   ];
-  return items.filter((tab) => !tab.electronOnly || isElectron);
+  return items.filter((tab) => !tab.electronOnly || isElectron || isCapacitorNative);
 });
 const isTabActive = (path: string) => route.path === path;
 
@@ -458,7 +465,6 @@ watchEffect(() => {
 
 const restartApp = () => window.electron.ipcRenderer.send('restart');
 const toLogin = () => router.push('/user');
-const toGithub = () => window.open('http://donate.alger.fun/download', '_blank');
 const toGithubRelease = () => {
   window.location.href = 'https://donate.alger.fun/download';
 };

@@ -6,6 +6,7 @@ export default {
   sections: {
     basic: 'Basic Settings',
     playback: 'Playback Settings',
+    source: 'Music Sources',
     application: 'Application Settings',
     network: 'Network Settings',
     system: 'System Management',
@@ -60,7 +61,9 @@ export default {
       'GPU acceleration settings updated, restart application to take effect',
     gpuAccelerationChangeError: 'Failed to update GPU acceleration settings',
     tabletMode: 'Tablet Mode',
-    tabletModeDesc: 'Enabling tablet mode allows using PC-style interface on mobile devices'
+    tabletModeDesc: 'Enabling tablet mode allows using PC-style interface on mobile devices',
+    eInkMode: 'E-lnk Mode',
+    eInkModeDesc: 'Ultra-simplified UI: removes all animations, transitions, shadows and blur effects for instant interaction. Designed for e-ink / low-performance devices'
   },
   playback: {
     singleSongPlayMode: 'Single-Song Playback',
@@ -68,6 +71,8 @@ export default {
       replace: 'Replace with song list',
       add: 'Add only this song'
     },
+    localMusicPlaylistByGroup: 'Local Music Group Playback',
+    localMusicPlaylistByGroupDesc: 'On: tapping a song loads only its folder group into the playlist; Off: cumulative mode — each group you tap is appended to the playlist',
     quality: 'Audio Quality',
     qualityDesc: 'Select music playback quality (VIP)',
     qualityOptions: {
@@ -105,6 +110,12 @@ export default {
       moveDown: 'Move down',
       editVars: 'Edit variables',
       remove: 'Remove plugin',
+      test: 'Test source (resolve a song)',
+      confirmRemove: 'Tap again to confirm removal',
+      testing: 'Testing {name}…',
+      testOk: '{name} passed: playback URL returned',
+      testFail: '{name} failed: no playback URL (source may be dead)',
+      testBadScript: '{name} failed: script load error',
       varsHint: 'Variables take effect immediately; replay the song to apply them',
       enabled: 'Enabled, used for source resolution',
       disabled: 'Disabled, check it to use for source resolution'
@@ -121,6 +132,19 @@ export default {
     pureMode: 'Pure Mode',
     pureModeDesc:
       'Show only the cover and lyrics on the play page and hide the corner controls; you can turn it off here anytime',
+    offlineDownload: 'Offline Download',
+    offlineDownloadDesc: 'When enabled, a download button appears in song menus and the play bar. Songs are saved on the device for offline playback (off by default)',
+    backgroundPlay: 'Background Playback',
+    backgroundPlayDesc: 'Keep music playing when the screen is off or locked (shows a persistent notification)',
+    apiBase: 'API Endpoint',
+    apiBaseDesc: 'Music API server address. If the default server fails, write a new address here and it takes effect immediately. For security, the saved address is never shown and can only be overwritten',
+    apiBasePlaceholder: 'Enter new API address (https://...)',
+    apiBaseSave: 'Save',
+    apiBaseReset: 'Reset to Default',
+    apiBaseActive: 'Current: custom endpoint',
+    apiBaseDefault: 'Current: default endpoint',
+    apiBaseSaved: 'API endpoint updated',
+    apiBaseCleared: 'Reset to default endpoint',
     audioDevice: 'Audio Output Device',
     audioDeviceDesc: 'Select audio output device such as speakers, headphones or Bluetooth devices',
     testAudio: 'Test',

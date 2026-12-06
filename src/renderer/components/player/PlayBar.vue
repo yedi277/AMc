@@ -153,7 +153,11 @@
         </template>
         {{ t('player.playBar.reparse') }}
       </n-tooltip>
-      <n-tooltip v-if="playMusic?.id && isElectron" trigger="hover" :z-index="9999999">
+      <n-tooltip
+        v-if="playMusic?.id && (isElectron || downloadButtonVisible)"
+        trigger="hover"
+        :z-index="9999999"
+      >
         <template #trigger>
           <i
             class="iconfont ri-download-line"
@@ -207,6 +211,7 @@ import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { useVolumeControl } from '@/hooks/useVolumeControl';
 import { audioService } from '@/services/audioService';
+import { isCapacitorNative } from '@/services/offlineDownload';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
 import { getImgUrl, isElectron, isMobile, secondToMinute, setAnimationClass } from '@/utils';
@@ -236,6 +241,11 @@ const handleDownload = () => {
   if (!playMusic.value || isDownloading.value) return;
   downloadMusic(playMusic.value);
 };
+
+// 离线下载按钮（Capacitor App + 设置开关开启）
+const downloadButtonVisible = computed(
+  () => isCapacitorNative && settingsStore.setData.offlineDownload === true
+);
 
 // 播放模式
 const { playMode, playModeIcon, playModeText, togglePlayMode } = usePlayMode();

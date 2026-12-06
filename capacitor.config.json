@@ -1,0 +1,11 @@
+{
+  "appId": "com.algerkong.algermusicplayer",
+  "appName": "AlgerMusicPlayer",
+  "webDir": "src/renderer/dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "http"
+  }
+}

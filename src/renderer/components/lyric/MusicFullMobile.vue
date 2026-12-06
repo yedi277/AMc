@@ -155,8 +155,18 @@
                   {{ index < artistList.length - 1 ? ' / ' : '' }}
                 </span>
               </p>
-              <div class="favorite-icon" @click="toggleFavorite">
-                <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
+              <div class="flex items-center gap-4">
+                <div
+                  v-if="downloadVisible"
+                  class="favorite-icon"
+                  :class="{ 'opacity-60': isDownloading }"
+                  @click="handleDownload"
+                >
+                  <i class="ri-download-2-line"></i>
+                </div>
+                <div class="favorite-icon" @click="toggleFavorite">
+                  <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
+                </div>
               </div>
             </div>
 
@@ -261,8 +271,18 @@
                 </span>
               </p>
             </div>
-            <div class="favorite-icon landscape" @click="toggleFavorite">
-              <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
+            <div class="flex items-center gap-4">
+              <div
+                v-if="downloadVisible"
+                class="favorite-icon landscape"
+                :class="{ 'opacity-60': isDownloading }"
+                @click="handleDownload"
+              >
+                <i class="ri-download-2-line"></i>
+              </div>
+              <div class="favorite-icon landscape" @click="toggleFavorite">
+                <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
+              </div>
             </div>
           </div>
 
@@ -409,10 +429,12 @@ import {
   useLyricProgress
 } from '@/hooks/MusicHook';
 import { useArtist } from '@/hooks/useArtist';
+import { useDownload } from '@/hooks/useDownload';
 import { useLyricBackground } from '@/hooks/useLyricBackground';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { audioService } from '@/services/audioService';
 import { usePlayerStore } from '@/store/modules/player';
+import { useSettingsStore } from '@/store/modules/settings';
 import { DEFAULT_LYRIC_CONFIG, LyricConfig } from '@/types/lyric';
 import { getImgUrl, secondToMinute } from '@/utils';
 import { getTextColors } from '@/utils/linearColor';
@@ -421,6 +443,15 @@ import { showBottomToast } from '@/utils/shortcutToast';
 
 const { t } = useI18n();
 const playerStore = usePlayerStore();
+
+// 下载当前歌曲（离线下载开关开启时显示按钮）
+const settingsStore = useSettingsStore();
+const { downloadMusic, isDownloading } = useDownload();
+const downloadVisible = computed(() => settingsStore.setData.offlineDownload === true);
+const handleDownload = () => {
+  if (!playMusic.value?.id || isDownloading.value) return;
+  downloadMusic(playMusic.value as any);
+};
 
 // 播放控制相关
 const play = computed(() => playerStore.isPlay);

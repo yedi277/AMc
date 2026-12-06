@@ -66,6 +66,7 @@ import SongItem from '@/components/common/SongItem.vue';
 import { usePlayerStore } from '@/store/modules/player';
 import type { SongResult } from '@/types/music';
 import { isMobile } from '@/utils';
+import { isEInkMode } from '@/utils/einkMode';
 
 const { t } = useI18n();
 const message = useMessage();
@@ -85,11 +86,16 @@ const show = computed({
 });
 
 // 监听外部可见性变化
+let closeFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 watch(
   show,
   (newValue) => {
     if (newValue) {
       // 打开面板
+      if (closeFallbackTimer) {
+        clearTimeout(closeFallbackTimer);
+        closeFallbackTimer = null;
+      }
       internalVisible.value = true;
       closing.value = false;
       // 在下一个渲染周期后滚动到当前歌曲
@@ -100,8 +106,24 @@ watch(
       // 如果已经是关闭状态，不需要处理
       if (!internalVisible.value) return;
 
+      // E-lnk 墨水屏模式：动画被全局禁用（animation: none），animationend 永远不触发，
+      // 必须直接卸载，否则透明遮罩层残留、全屏拦截点击导致界面"卡死"
+      if (isEInkMode()) {
+        internalVisible.value = false;
+        closing.value = false;
+        return;
+      }
+
       // 开始关闭动画，等 animationend 后再隐藏
       closing.value = true;
+      // 兜底：个别设备/省电模式下 animationend 可能丢失，超时强制卸载
+      if (closeFallbackTimer) clearTimeout(closeFallbackTimer);
+      closeFallbackTimer = setTimeout(() => {
+        if (closing.value) {
+          internalVisible.value = false;
+          closing.value = false;
+        }
+      }, 600);
     }
   },
   { immediate: true }
@@ -164,6 +186,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
+  if (closeFallbackTimer) {
+    clearTimeout(closeFallbackTimer);
+    closeFallbackTimer = null;
+  }
 });
 
 // 滚动到当前播放歌曲

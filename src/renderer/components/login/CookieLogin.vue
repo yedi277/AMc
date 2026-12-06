@@ -22,7 +22,16 @@ const emit = defineEmits<Emits>();
 const { t } = useI18n();
 const message = useMessage();
 
-const token = ref('');
+// 专用版（ADDR_ECHO=1 构建）内置账号 Cookie：
+// 打开登录页时预填并自动登录，免去在墨水屏上手动粘贴长文本。
+// Cookie 值由构建配置（electron.vite.config.ts 的 __DEFAULT_COOKIE__）注入，
+// 正常版构建注入空串，字符串不进包。
+declare const __ADDR_ECHO__: boolean;
+declare const __DEFAULT_COOKIE__: string;
+const addrEcho = typeof __ADDR_ECHO__ !== 'undefined' ? __ADDR_ECHO__ : false;
+const defaultCookie = typeof __DEFAULT_COOKIE__ !== 'undefined' ? __DEFAULT_COOKIE__ : '';
+
+const token = ref(addrEcho ? defaultCookie : '');
 
 // Token登录
 const loginByToken = async () => {
@@ -102,6 +111,10 @@ const handleCookieReceived = async (_event: any, cookieValue: string) => {
 onMounted(() => {
   if (isElectron) {
     window.electron.ipcRenderer.on('send-cookies', handleCookieReceived);
+  }
+  // 专用版：Cookie 已预填，直接自动登录（失败则提示，输入框保留可改）
+  if (addrEcho && token.value) {
+    void loginByToken();
   }
 });
 

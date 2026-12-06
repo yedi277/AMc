@@ -14,6 +14,7 @@ import i18n from '@/../i18n/renderer';
 import { getParsingMusicUrl } from '@/api/music';
 import { loadLrc, useSongDetail } from '@/hooks/usePlayerHooks';
 import { audioService } from '@/services/audioService';
+import { addNativeMediaControlListener } from '@/services/backgroundAudio';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
 import { SongSourceConfigManager } from '@/services/SongSourceConfigManager';
 import type { Platform, SongResult } from '@/types/music';
@@ -492,6 +493,18 @@ export const setupUrlExpiredHandler = (): void => {
   };
   audioService.on('pause_request', pauseCurrent);
   audioService.on('stop_request', pauseCurrent);
+
+  // 正常版：原生媒体会话控制事件（有线/无线耳机线控、通知栏/锁屏按钮）
+  addNativeMediaControlListener((event) => {
+    if (event.action === 'play') {
+      void resumeCurrentSong();
+    } else if (event.action === 'pause') {
+      void pauseCurrent();
+    } else if (event.action === 'seek') {
+      const seekMs = Number(event.seekTime) || 0;
+      if (seekMs >= 0) audioService.seek(seekMs / 1000);
+    }
+  });
 };
 
 /**

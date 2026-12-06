@@ -29,6 +29,15 @@ import type { MusicSourcePluginDialect } from '@/types/musicSourcePlugin';
 import type { MusicSourcePluginMeta } from '@/types/musicSourcePlugin';
 import * as lxCrypto from '@/utils/lxCrypto';
 
+// ─── 老 WebView 兜底（经典 Worker, Chrome < 71 缺 globalThis/queueMicrotask）───
+const gSelf: any = typeof self !== 'undefined' ? self : this;
+if (typeof gSelf.globalThis === 'undefined') {
+  gSelf.globalThis = gSelf;
+}
+if (typeof gSelf.queueMicrotask !== 'function') {
+  gSelf.queueMicrotask = (cb: () => void) => Promise.resolve().then(cb);
+}
+
 // ─── 消息协议 ────────────────────────────────────────────────────────────
 
 type WorkerInitMessage = {
@@ -599,8 +608,15 @@ const loadLxDialect = async (
 
   const sandboxScript = script;
   const scriptUrl = URL.createObjectURL(new Blob([sandboxScript], { type: 'text/javascript' }));
+  // 经典 Worker（老内核兼容）用 importScripts 装载；模块 Worker（dev/新内核）走动态 import。
+  // dynamicImport 用 Function 包装避免打包器分析 import()（iife 格式不支持保留动态 import）。
+  const dynamicImport = new Function('u', 'return import(u);') as (u: string) => Promise<unknown>;
   try {
-    await import(/* @vite-ignore */ scriptUrl);
+    if (typeof importScripts === 'function') {
+      importScripts(scriptUrl);
+    } else {
+      await dynamicImport(scriptUrl);
+    }
   } catch {
     // Node 测试台不支持 blob: 模块；LX 脚本是 IIFE + globalThis.lx 回调模型，
     // 不依赖模块作用域，两种装载手段等价（真语法错误两条路径都抛）

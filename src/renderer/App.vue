@@ -13,12 +13,13 @@
 
 <script setup lang="ts">
 import { cloneDeep } from 'lodash';
-import { darkTheme, lightTheme } from 'naive-ui';
+import { createDiscreteApi, darkTheme, lightTheme } from 'naive-ui';
 import { computed, nextTick, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import DisclaimerModal from '@/components/common/DisclaimerModal.vue';
+import { LANGUAGE_DISPLAY_NAMES } from '@i18n/languages';
 import { usePlayerStore } from '@/store/modules/player';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
 import { useSettingsStore } from '@/store/modules/settings';
@@ -42,7 +43,8 @@ const router = useRouter();
 watch(
   () => settingsStore.setData.language,
   (newLanguage) => {
-    if (newLanguage && newLanguage !== locale.value) {
+    // 只接受仍受支持的语言(旧配置里可能存了已精简掉的语言, 回退默认)
+    if (newLanguage && newLanguage !== locale.value && LANGUAGE_DISPLAY_NAMES[newLanguage]) {
       locale.value = newLanguage;
     }
   },
@@ -146,6 +148,44 @@ onMounted(async () => {
 
   // 初始化 MusicHook，注入 playerStore
   initMusicHook(playerStore);
+
+  // 安卓物理返回键（所有 Capacitor 环境，含平板模式）：
+  // 有弹层先派发 Escape 尝试关闭；首页连按两次退出（2 秒内），其他页面返回上级（来源页）
+  if ((window as any).Capacitor?.isNativePlatform?.()) {
+    import('@capacitor/app').then(({ App: CapApp }) => {
+      let lastBackPress = 0;
+      const { message: backMessage } = createDiscreteApi(['message']);
+      CapApp.addListener('backButton', () => {
+        // 有弹层先派发 Escape 尝试关闭（naive-ui 弹层默认响应 esc）
+        const overlay = document.querySelector('.n-modal, .n-drawer, .n-popover');
+        if (overlay) {
+          document.body.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+          );
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return;
+        }
+        // 首页：不回退历史，连按两次退出应用
+        if (router.currentRoute.value.path === '/') {
+          const now = Date.now();
+          if (now - lastBackPress < 2000) {
+            CapApp.exitApp();
+          } else {
+            lastBackPress = now;
+            backMessage.info('再按一次返回键退出');
+          }
+          return;
+        }
+        // 其他页面：返回上级；无上级历史时回首页
+        if (window.history.state?.back) {
+          router.back();
+        } else {
+          router.push('/');
+        }
+      });
+    });
+  }
+
   // 设置 URL 过期自动续播处理器
   const { setupUrlExpiredHandler } = await import('@/services/playbackController');
   setupUrlExpiredHandler();
@@ -160,6 +200,12 @@ onMounted(async () => {
   try {
     const { migrateLegacyMusicSources } = await import('@/services/musicSource/migration');
     migrateLegacyMusicSources();
+    // 预置音源播种必须在迁移之后执行（迁移会重写 enabledMusicSources，
+    // 先播种会被覆盖；v3 播种同时负责把预置插件与内置源写进启用集合）
+    const { seedPresetMusicSources } = await import('@/services/musicSource/seedPresets');
+    seedPresetMusicSources().catch((error: unknown) => {
+      console.warn('[预设音源] 播种异常:', error);
+    });
   } catch (error) {
     console.error('[App] 音源迁移失败:', error);
   }

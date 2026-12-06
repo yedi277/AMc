@@ -45,10 +45,18 @@
                 <p class="mt-4 text-sm md:text-base text-neutral-500 dark:text-neutral-400">
                   {{
                     tabName === 'downloading'
-                      ? t('download.progress.total', {
-                          progress: downloadStore.totalProgress.toFixed(1)
+                      ? capMode
+                        ? t('download.progress.total', {
+                            progress: offlineTotalProgress.toFixed(1)
+                          })
+                        : t('download.progress.total', {
+                            progress: downloadStore.totalProgress.toFixed(1)
+                          })
+                      : t('download.count', {
+                          count: capMode
+                            ? downloadStore.offlineList.length
+                            : downloadStore.completedList.length
                         })
-                      : t('download.count', { count: downloadStore.completedList.length })
                   }}
                 </p>
               </div>
@@ -81,15 +89,21 @@
             <!-- Right Actions -->
             <div class="flex items-center gap-3">
               <button
-                v-if="tabName === 'downloaded' && downloadStore.completedList.length > 0"
+                v-if="
+                  tabName === 'downloaded' &&
+                  (capMode
+                    ? downloadStore.offlineList.length > 0
+                    : downloadStore.completedList.length > 0)
+                "
                 class="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-sm transition-all hover:bg-red-50 dark:hover:bg-red-900/10 text-red-500 border border-neutral-200 dark:border-neutral-800 hover:border-primary/30 hover:bg-primary/5"
-                @click="showClearConfirm = true"
+                @click="capMode ? (showOfflineClearConfirm = true) : (showClearConfirm = true)"
               >
                 <i class="ri-delete-bin-line text-lg" />
                 <span class="hidden md:inline">{{ t('download.clearAll') }}</span>
               </button>
 
               <button
+                v-if="!capMode"
                 class="w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all hover:scale-110 hover:text-primary hover:bg-primary/10"
                 @click="openDownloadPath"
               >
@@ -97,6 +111,7 @@
               </button>
 
               <button
+                v-if="!capMode"
                 class="w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all hover:scale-110 hover:text-primary hover:bg-primary/10"
                 @click="showSettingsDrawer = true"
               >
@@ -110,6 +125,125 @@
         <section class="list-section page-padding-x mt-6">
           <!-- Downloading List -->
           <div v-if="tabName === 'downloading'" class="downloading-container">
+            <!-- Capacitor 离线下载任务 -->
+            <template v-if="capMode">
+              <div
+                v-if="offlineActiveList.length === 0 && offlineFailedList.length === 0"
+                class="empty-state py-20 text-center"
+              >
+                <i
+                  class="ri-download-cloud-2-line text-5xl mb-4 text-neutral-200 dark:text-neutral-800"
+                />
+                <p class="text-neutral-400">{{ t('download.empty.noTasks') }}</p>
+              </div>
+              <div v-else class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div
+                  v-for="item in offlineActiveList"
+                  :key="item.songId"
+                  class="downloading-item p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-900/50 border border-neutral-100 dark:border-neutral-800/50"
+                >
+                  <div class="flex items-center gap-4">
+                    <img
+                      :src="getImgUrl(item.picUrl, '100y100')"
+                      class="w-12 h-12 rounded-xl flex-shrink-0 object-cover"
+                      @error="handleCoverError"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center justify-between mb-2">
+                        <div class="truncate pr-4">
+                          <span class="text-sm font-bold text-neutral-900 dark:text-white">{{
+                            item.name
+                          }}</span>
+                          <span class="ml-2 text-xs text-neutral-400">{{ item.artistNames }}</span>
+                        </div>
+                        <span class="text-xs font-medium text-primary">{{
+                          item.state === 'queued'
+                            ? t('download.status.queued')
+                            : t('download.status.downloading')
+                        }}</span>
+                      </div>
+                      <div
+                        class="relative h-1.5 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden"
+                      >
+                        <div
+                          class="absolute inset-y-0 left-0 transition-all duration-300 bg-primary"
+                          :style="{ width: `${item.progress}%` }"
+                        ></div>
+                      </div>
+                      <div class="flex items-center justify-between mt-2">
+                        <span class="text-[10px] text-neutral-400">
+                          {{ formatSize(item.loaded) }}{{ item.total ? ` / ${formatSize(item.total)}` : '' }}
+                        </span>
+                        <div class="flex items-center gap-1">
+                          <button
+                            class="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-all"
+                            @click="downloadStore.offlineCancel(item.songId)"
+                          >
+                            <i class="ri-close-circle-line text-sm" />
+                          </button>
+                          <!-- 拿不到 content-length 时无法算百分比，显示已下载量代替假 0% -->
+                          <span v-if="item.total" class="text-[10px] text-neutral-400 ml-1"
+                            >{{ item.progress.toFixed(1) }}%</span
+                          >
+                          <span v-else class="text-[10px] text-neutral-400 ml-1"
+                            >{{ formatSize(item.loaded) }}</span
+                          >
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 离线失败任务 -->
+                <div
+                  v-for="item in offlineFailedList"
+                  :key="`failed-${item.songId}`"
+                  class="downloading-item p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-900/50 border border-red-100 dark:border-red-900/30"
+                >
+                  <div class="flex items-center gap-4">
+                    <img
+                      :src="getImgUrl(item.picUrl, '100y100')"
+                      class="w-12 h-12 rounded-xl flex-shrink-0 object-cover"
+                      @error="handleCoverError"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center justify-between mb-2">
+                        <div class="truncate pr-4">
+                          <span class="text-sm font-bold text-neutral-900 dark:text-white">{{
+                            item.name
+                          }}</span>
+                          <span class="ml-2 text-xs text-neutral-400">{{ item.artistNames }}</span>
+                        </div>
+                        <span class="text-xs font-medium text-red-500">{{
+                          t('download.status.failed')
+                        }}</span>
+                      </div>
+                      <p class="text-xs text-neutral-400 truncate">
+                        {{ item.error || t('download.failed.hint') }}
+                      </p>
+                      <div class="flex items-center justify-end gap-2 mt-2">
+                        <button
+                          class="px-3 h-6 rounded-full flex items-center gap-1 text-xs text-primary bg-primary/10 hover:bg-primary/20 transition-all"
+                          @click="handleOfflineRetry(item)"
+                        >
+                          <i class="ri-refresh-line text-sm" />
+                          {{ t('download.action.retry') }}
+                        </button>
+                        <button
+                          class="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-all"
+                          @click="downloadStore.offlineTasks.delete(item.songId)"
+                        >
+                          <i class="ri-close-circle-line text-sm" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <!-- Electron 下载任务 -->
+            <template v-else>
             <div
               v-if="
                 downloadStore.downloadingList.length === 0 && downloadStore.failedList.length === 0
@@ -250,11 +384,83 @@
                 </div>
               </div>
             </div>
+            </template>
           </div>
 
           <!-- Downloaded List -->
           <div v-else class="downloaded-container">
-            <n-spin :show="downloadStore.isLoadingCompleted">
+            <!-- Capacitor：离线歌曲列表 -->
+            <div v-if="capMode">
+              <div
+                v-if="downloadStore.offlineList.length === 0"
+                class="empty-state py-20 text-center"
+              >
+                <i
+                  class="ri-inbox-archive-line text-5xl mb-4 text-neutral-200 dark:text-neutral-800"
+                />
+                <p class="text-neutral-400">{{ t('download.empty.noDownloaded') }}</p>
+                <p class="text-xs text-neutral-500 mt-2">
+                  {{ t('download.empty.noDownloadedHint') }}
+                </p>
+              </div>
+              <div v-else class="space-y-2">
+                <div
+                  v-for="record in downloadStore.offlineList"
+                  :key="record.id"
+                  class="downloaded-item group p-3 rounded-2xl flex items-center gap-4 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-all"
+                >
+                  <div
+                    class="relative w-12 h-12 rounded-xl overflow-hidden shadow-lg flex-shrink-0"
+                  >
+                    <img
+                      :src="getImgUrl(record.picUrl, '100y100')"
+                      class="w-full h-full object-cover"
+                      @error="handleCoverError"
+                    />
+                    <div
+                      class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 max-md:opacity-100 transition-all cursor-pointer"
+                      @click="handlePlayOffline(record)"
+                    >
+                      <i class="ri-play-fill text-white text-xl" />
+                    </div>
+                  </div>
+
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="text-sm font-bold text-neutral-900 dark:text-white truncate"
+                        >{{ record.name }}</span
+                      >
+                      <span class="text-xs text-neutral-400 flex-shrink-0">{{
+                        formatSize(record.size)
+                      }}</span>
+                    </div>
+                    <div class="flex items-center gap-4 mt-1">
+                      <span class="text-xs text-neutral-500 truncate max-w-[200px]">{{
+                        record.artistNames
+                      }}</span>
+                      <div
+                        class="flex items-center gap-1 text-[10px] text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full flex-shrink-0"
+                      >
+                        <i class="ri-hard-drive-3-line" />
+                        <span>{{ record.ext.toUpperCase() }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1">
+                    <button
+                      class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-all"
+                      @click="handleOfflineDelete(record)"
+                    >
+                      <i class="ri-delete-bin-line" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <n-spin v-else :show="downloadStore.isLoadingCompleted">
               <div
                 v-if="downloadStore.completedList.length === 0"
                 class="empty-state py-20 text-center"
@@ -391,6 +597,18 @@
       :positive-text="t('download.clear.confirm')"
       :negative-text="t('download.clear.cancel')"
       @positive-click="clearDownloadRecords"
+    />
+
+    <!-- 离线歌曲清空确认对话框（Capacitor） -->
+    <n-modal
+      v-model:show="showOfflineClearConfirm"
+      preset="dialog"
+      type="error"
+      :title="t('download.clear.title')"
+      :content="t('download.clear.message')"
+      :positive-text="t('download.clear.confirm')"
+      :negative-text="t('download.clear.cancel')"
+      @positive-click="confirmOfflineClear"
     />
 
     <!-- 未保存下载设置确认对话框 -->
@@ -612,10 +830,11 @@ import { useProgressiveRender } from '@/hooks/useProgressiveRender';
 import { useDownloadStore } from '@/store/modules/download';
 import { usePlayerStore } from '@/store/modules/player';
 import type { SongResult } from '@/types/music';
-import { getImgUrl } from '@/utils';
+import { getImgUrl, isElectron } from '@/utils';
 
 import type { DownloadTask } from '../../../shared/download';
 import { filePathToLocalUrl } from '../../../shared/localUrl';
+import type { OfflineDownloadRecord, OfflineTask } from '@/services/offlineDownload';
 
 const { t } = useI18n();
 const playerStore = usePlayerStore();
@@ -624,6 +843,68 @@ const message = useMessage();
 const scrollbarRef = ref();
 
 const completedList = computed(() => downloadStore.completedList);
+
+// ── Capacitor 离线模式 ──────────────────────────────────────────────────────
+const capMode = computed(() => !isElectron);
+const offlineActiveList = computed(() =>
+  [...downloadStore.offlineTasks.values()].filter((t) => t.state === 'queued' || t.state === 'downloading')
+);
+const offlineFailedList = computed(() =>
+  [...downloadStore.offlineTasks.values()].filter((t) => t.state === 'error')
+);
+const offlineTotalProgress = computed(() => {
+  const list = offlineActiveList.value;
+  if (list.length === 0) return 0;
+  return list.reduce((acc, t) => acc + t.progress, 0) / list.length;
+});
+
+const handlePlayOffline = async (record: OfflineDownloadRecord) => {
+  try {
+    const song = await downloadStore.getOfflinePlayableSong(record);
+    await playerStore.setPlay(song);
+    playerStore.setPlayMusic(true);
+    playerStore.setIsPlay(true);
+    message.success(t('download.playStarted', { name: record.name }));
+  } catch (error) {
+    console.error('离线播放失败:', error);
+    message.error(t('download.playFailed', { name: record.name }));
+  }
+};
+
+const handleOfflineDelete = async (record: OfflineDownloadRecord) => {
+  try {
+    await downloadStore.offlineDelete(record);
+    message.success(t('download.delete.success'));
+  } catch (error) {
+    console.error('删除离线文件失败:', error);
+    message.warning(t('download.delete.recordRemoved'));
+  }
+};
+
+const handleOfflineRetry = async (task: OfflineTask) => {
+  if (!task.song) return;
+  try {
+    await downloadStore.offlineDownload(task.song);
+    message.success(t('songItem.message.downloadQueued'));
+  } catch (error) {
+    console.error('离线重试失败:', error);
+    message.error(t('favorite.downloadFailed'));
+  }
+};
+
+const showOfflineClearConfirm = ref(false);
+
+const confirmOfflineClear = async () => {
+  try {
+    await downloadStore.offlineClear();
+    message.success(t('download.clear.success'));
+  } catch (error) {
+    console.error('清空离线歌曲失败:', error);
+    message.error(t('download.clear.failed'));
+  } finally {
+    showOfflineClearConfirm.value = false;
+  }
+};
 
 const {
   renderedItems: renderedDownloaded,
@@ -637,7 +918,13 @@ const {
   initialCount: 40
 });
 
-const tabName = ref(downloadStore.downloadingList.length > 0 ? 'downloading' : 'downloaded');
+const tabName = ref(
+  (isElectron
+    ? downloadStore.downloadingList.length > 0
+    : downloadStore.offlineTasks.size > 0)
+    ? 'downloading'
+    : 'downloaded'
+);
 
 // ── Status helpers ──────────────────────────────────────────────────────────
 
@@ -1023,6 +1310,7 @@ watch(() => downloadSettings.value.nameFormat, updateFormatComponents);
 // ── Lifecycle & watchers ────────────────────────────────────────────────────
 
 onMounted(() => {
+  if (!isElectron) return; // Capacitor：离线列表由 pinia 持久化直接恢复，无 IPC
   downloadStore.initListeners();
   downloadStore.loadPersistedQueue();
   downloadStore.refreshCompleted();

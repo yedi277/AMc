@@ -112,7 +112,7 @@ export const resolveSong = async (
   options: ResolveSongOptions = {}
 ): Promise<ResolveSongResult | null> => {
   const settingsStore = useSettingsStore();
-  const { orderedProviders, findProvider } = useMusicSourceRegistry();
+  const { orderedProviders } = useMusicSourceRegistry();
 
   const sourceKeys = options.sourceKeys ?? effectiveSourceKeys(song.id as number);
   const quality = options.quality || settingsStore.setData?.musicQuality || 'higher';
@@ -139,13 +139,13 @@ export const resolveSong = async (
     }
   }
 
-  // Web 端没有主进程桥：插件沙箱、unblock 代理、Range 校验、pluginmedia:// 包装
-  // 都依赖 Electron。原先这里是非 Electron 直接 return null，导致 Web/PWA 解析不出
-  // 任何播放地址（整个播放链路失效）。Web 只能走纯 HTTP 的内置网易云源。
+  // Web/APK（Capacitor）没有主进程桥：unblock（window.api.unblockMusic）不可用，
+  // 插件沙箱的 HTTP 已有 web fetch 兜底（PluginSandboxRunner.handleHttpRequest），
+  // 因此除 unblock 平台外全部 provider 参与解析。原先这里只保留网易云，
+  // 导致 APK 上插件音源完全无法参与降级链。
   let candidates = orderedProviders(sourceKeys);
   if (!isElectron) {
-    const netease = findProvider('netease');
-    candidates = netease && netease.available !== false ? [netease] : [];
+    candidates = candidates.filter((provider) => provider.key !== 'pyncmd');
   }
   const attempts: ResolveAttempt[] = [];
   const chainStart = Date.now();
@@ -200,12 +200,15 @@ export const resolveSong = async (
       }
 
       attempts.push({ providerKey: provider.key, ok: true, costMs: Date.now() - stageStart });
+      // Web/APK 无主进程协议代理：pluginmedia:// 无法被 audio 元素请求，
+      // 丢弃自定义请求头退化为裸直链（多数音频 CDN 不带头也可播）。
+      const effectiveHeaders = isElectron ? media.headers : undefined;
       const result: ResolveSongResult = {
         media: {
-          url: buildPluginMediaUrl(media.url, media.headers),
+          url: buildPluginMediaUrl(media.url, effectiveHeaders),
           format: media.format || inferPluginAudioFormat(media.url, media.br),
           br: media.br ?? qualityToBitrate(quality),
-          headers: media.headers
+          headers: effectiveHeaders
         },
         providerKey: provider.key,
         providerName: provider.name,

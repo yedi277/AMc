@@ -6,6 +6,92 @@ import { getSetData, isElectron, isMobile } from '.';
 
 let setData: any = null;
 
+// 本地线路探测: 站点目录存在 api.php 时自动切换本地 PHP API, 否则走默认线路
+const DEFAULT_API_BASE = import.meta.env.VITE_API as string;
+let detectedApiBase: string | null = null;
+let apiDetectPromise: Promise<string> | null = null;
+
+// 用户自定义 API 线路: 音源设置里手动写入, 地址可读写(显示实际地址, 可编辑改写)
+const CUSTOM_API_KEY = 'custom-api-base';
+// 线路类型标记: php=PHP版 / custom=其他自定义地址 (local 已废弃, 读取时当作未设置)
+const CUSTOM_KIND_KEY = 'custom-api-kind';
+
+export type CustomApiKind = 'php' | 'custom';
+export type ApiLineKind = 'default' | CustomApiKind;
+
+export const getCustomApiBase = (): string => {
+  try {
+    const v = (localStorage.getItem(CUSTOM_API_KEY) || '').trim();
+    if (v && /^https?:\/\//i.test(v)) return v.replace(/\/+$/, '');
+  } catch {
+    // localStorage 不可用时忽略
+  }
+  return '';
+};
+
+export const setCustomApiBase = (url: string, kind: CustomApiKind = 'custom'): void => {
+  const v = (url || '').trim();
+  try {
+    if (v && /^https?:\/\//i.test(v)) {
+      localStorage.setItem(CUSTOM_API_KEY, v.replace(/\/+$/, ''));
+      localStorage.setItem(CUSTOM_KIND_KEY, kind);
+    } else {
+      localStorage.removeItem(CUSTOM_API_KEY);
+      localStorage.removeItem(CUSTOM_KIND_KEY);
+    }
+  } catch {
+    // localStorage 不可用时忽略
+  }
+};
+
+/** 当前线路类型（用于设置页状态显示：默认 / 网络(PHP) / 自定义） */
+export const getApiLineKind = (): ApiLineKind => {
+  if (!getCustomApiBase()) return 'default';
+  try {
+    const k = (localStorage.getItem(CUSTOM_KIND_KEY) || '').trim();
+    if (k === 'php' || k === 'custom') return k;
+  } catch {
+    // 忽略
+  }
+  // 无标记或旧 local 标记时按地址特征兜底判断
+  const base = getCustomApiBase();
+  if (/api\.php/i.test(base)) return 'php';
+  return 'custom';
+};
+
+async function detectLocalApi(): Promise<string> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch('./api.php?action=ping', { signal: controller.signal });
+    clearTimeout(timer);
+    const data = await res.json();
+    if (data && data.code === 200 && data.pong) return './api.php';
+  } catch {
+    // 探测失败 → 默认线路
+  }
+  return DEFAULT_API_BASE;
+}
+
+const getApiBase = (): string => {
+  if (window.electron) return `http://127.0.0.1:${setData?.musicApiPort}`;
+  // 自定义线路优先: 用户手动写入的新地址, 服务器挂了也能立即切换
+  const custom = getCustomApiBase();
+  if (custom) return custom;
+  if (detectedApiBase) return detectedApiBase;
+  if (!apiDetectPromise) {
+    apiDetectPromise = detectLocalApi().then((base) => {
+      detectedApiBase = base;
+      return base;
+    });
+  }
+  // 探测完成前先用默认线路, 探测成功后自动切换
+  return DEFAULT_API_BASE;
+};
+
+// 模块加载即开始探测
+getApiBase();
+
 // 扩展请求配置接口
 interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
   retryCount?: number;
@@ -14,7 +100,7 @@ interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
 
 const baseURL = window.electron
   ? `http://127.0.0.1:${setData?.musicApiPort}`
-  : import.meta.env.VITE_API;
+  : getApiBase();
 
 const request = axios.create({
   baseURL,
@@ -33,7 +119,7 @@ request.interceptors.request.use(
     setData = getSetData();
     config.baseURL = window.electron
       ? `http://127.0.0.1:${setData?.musicApiPort}`
-      : import.meta.env.VITE_API;
+      : getApiBase();
     // 只在retryCount未定义时初始化为0
     if (config.retryCount === undefined) {
       config.retryCount = 0;

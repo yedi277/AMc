@@ -14,6 +14,7 @@ import type {
   PluginMediaSource
 } from '@/types/musicSourcePlugin';
 import { parseMusicFreeVars, parseMusicSourcePluginMeta } from '@/utils/musicSourcePlugin';
+import { webLxHttpCancel, webLxHttpRequest } from './webLxHttp';
 
 import {
   getMusicFreeQualityLadder,
@@ -189,9 +190,9 @@ export class PluginSandboxRunner {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
 
-    const worker = new Worker(new URL('./workers/pluginSandbox.worker.ts', import.meta.url), {
-      type: 'module'
-    });
+    // 生产构建用经典 Worker（老 WebView 兼容, module worker 需 Chrome 80+）;
+    // dev 环境保持 module worker（Vite dev server 按模块服务, 桌面 Chromium 足够新）
+    const worker = new Worker(new URL('./workers/pluginSandbox.worker.ts', import.meta.url), import.meta.env.DEV ? { type: 'module' } : undefined);
     worker.onmessage = (event: MessageEvent<WorkerToRunnerMessage>) => {
       this.handleWorkerMessage(event.data);
     };
@@ -288,11 +289,19 @@ export class PluginSandboxRunner {
     const requestId = `plugin_sandbox_${this.plugin.id}_${Date.now()}_${Math.random()
       .toString(36)
       .slice(2, 8)}`;
-    const request = window.api.lxMusicHttpRequest({
-      url: message.url,
-      options: { ...message.options, requestId },
-      requestId
-    });
+    // Electron 走主进程 IPC；Web/APK 环境无 window.api，用 fetch 兜底
+    const request =
+      typeof window.api?.lxMusicHttpRequest === 'function'
+        ? window.api.lxMusicHttpRequest({
+            url: message.url,
+            options: { ...message.options, requestId },
+            requestId
+          })
+        : webLxHttpRequest({
+            url: message.url,
+            options: { ...(message.options as Record<string, never>), requestId },
+            requestId
+          });
     request
       .then((response: unknown) => {
         this.pendingHttpCancels.delete(message.requestId);
@@ -313,7 +322,11 @@ export class PluginSandboxRunner {
       });
 
     this.pendingHttpCancels.set(message.requestId, () => {
-      void window.api.lxMusicHttpCancel(requestId);
+      if (typeof window.api?.lxMusicHttpCancel === 'function') {
+        void window.api.lxMusicHttpCancel(requestId);
+      } else {
+        webLxHttpCancel(requestId);
+      }
     });
   }
 

@@ -226,10 +226,19 @@ const loadMvList = async () => {
 
     const res = selectedCategory.value === '全部' ? await getTopMv(params) : await getAllMv(params);
 
-    const { data } = res.data;
-    mvList.value.push(...data);
-    hasMore.value = data.length === limit.value;
+    // 兼容不同接口返回结构：data 可能直接是数组，也可能嵌套在 data.data 中；
+    // 「全部」分类部分源返回结构不一致，直接 push(...undefined) 会报 "data is not iterable"
+    const payload = res.data?.data;
+    const list: IMvItem[] = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : [];
+    mvList.value.push(...list);
+    hasMore.value = list.length === limit.value;
     offset.value += limit.value;
+  } catch (error) {
+    console.error('加载MV列表失败:', error);
   } finally {
     initLoading.value = false;
     loadingMore.value = false;

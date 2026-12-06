@@ -122,11 +122,9 @@ import { useDebounceFn } from '@vueuse/core';
 import { computed, inject, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import localData from '@/../main/set.json';
 import ClearCacheSettings from '@/components/settings/ClearCacheSettings.vue';
-import { usePlayHistoryStore } from '@/store/modules/playHistory';
-import { useUserStore } from '@/store/modules/user';
 import { isElectron } from '@/utils';
+import { clearAppCache } from '@/utils/clearAppCache';
 import { openDirectory, selectDirectory } from '@/utils/fileOperation';
 
 import { SETTINGS_DATA_KEY, SETTINGS_DIALOG_KEY, SETTINGS_MESSAGE_KEY } from '../keys';
@@ -165,7 +163,6 @@ type SwitchCacheDirectoryResult = {
 };
 
 const { t } = useI18n();
-const userStore = useUserStore();
 const setData = inject(SETTINGS_DATA_KEY)!;
 const message = inject(SETTINGS_MESSAGE_KEY)!;
 const dialog = inject(SETTINGS_DIALOG_KEY)!;
@@ -433,60 +430,7 @@ const clearDiskCacheByScope = async (scope: DiskCacheScope) => {
 };
 
 const clearCache = async (selectedCacheTypes: string[]) => {
-  const clearTasks = selectedCacheTypes.map(async (type) => {
-    switch (type) {
-      case 'history':
-        // 与旧版本行为对齐：只清音乐历史，不动 podcast/playlist/album/podcastRadio。
-        // 数据已迁到 pinia store（key=play-history-store），老 musicHistory key 由
-        // cleanupLegacyPlayHistoryStorage 在启动时清掉，这里不再需要 removeItem
-        usePlayHistoryStore().clearMusicHistory();
-        break;
-      case 'favorite':
-        localStorage.removeItem('favoriteList');
-        break;
-      case 'user':
-        userStore.handleLogout();
-        break;
-      case 'settings':
-        if (window.electron) {
-          window.electron.ipcRenderer.send('set-store-value', 'set', localData);
-        }
-        localStorage.removeItem('appSettings');
-        localStorage.removeItem('theme');
-        localStorage.removeItem('lyricData');
-        localStorage.removeItem('lyricFontSize');
-        break;
-      case 'downloads':
-        if (window.electron) {
-          window.electron.ipcRenderer.send('clear-downloads-history');
-        }
-        break;
-      case 'resources':
-        if (window.electron) {
-          window.electron.ipcRenderer.send('clear-audio-cache');
-          await window.electron.ipcRenderer.invoke('clear-disk-cache', 'music');
-        }
-        localStorage.removeItem('lyricCache');
-        localStorage.removeItem('musicUrlCache');
-        if (window.caches) {
-          try {
-            const cache = await window.caches.open('music-images');
-            const keys = await cache.keys();
-            keys.forEach((key) => cache.delete(key));
-          } catch (error) {
-            console.error('清除图片缓存失败:', error);
-          }
-        }
-        break;
-      case 'lyrics':
-        if (window.electron) {
-          await window.electron.ipcRenderer.invoke('clear-disk-cache', 'lyrics');
-        }
-        await window.api.invoke('clear-lyrics-cache');
-        break;
-    }
-  });
-  await Promise.all(clearTasks);
+  await clearAppCache(selectedCacheTypes);
   await refreshDiskCacheStats();
   message.success(t('settings.system.messages.clearSuccess'));
 };

@@ -2,6 +2,7 @@ import { cloneDeep } from 'lodash';
 import { computed, type ComputedRef, nextTick, onUnmounted, ref, watch } from 'vue';
 
 import { audioService } from '@/services/audioService';
+import { addNativeMediaControlListener } from '@/services/backgroundAudio';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
 import type { usePlayerStore } from '@/store';
 import type { Artist, ILyricText, SongResult } from '@/types/music';
@@ -497,6 +498,15 @@ const setupAudioListeners = () => {
 
   audioService.on('nexttrack', () => {
     getPlayerStore().nextPlay();
+  });
+
+  // 正常版：原生媒体会话控制事件（有线/无线耳机线控、通知栏/锁屏按钮）
+  addNativeMediaControlListener((event) => {
+    if (event.action === 'next') {
+      getPlayerStore().nextPlay();
+    } else if (event.action === 'prev') {
+      getPlayerStore().prevPlay();
+    }
   });
 
   return () => {

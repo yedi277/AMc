@@ -1,5 +1,9 @@
 <template>
-  <Teleport to="body">
+  <!-- inline 模式: 不走 Teleport/遮罩/弹窗, 直接平铺渲染内容(老 WebView 弹层打不开时用) -->
+  <div v-if="inline" class="w-full">
+    <slot></slot>
+  </div>
+  <Teleport v-else to="body">
     <Transition name="fade">
       <div
         v-if="show"
@@ -55,8 +59,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const props = defineProps<{
-  modelValue: boolean;
+  modelValue?: boolean;
   title?: string;
+  /** 内联展开模式: 渲染为普通块级内容而非弹窗 */
+  inline?: boolean;
 }>();
 
 const emit = defineEmits<{

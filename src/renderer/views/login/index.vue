@@ -25,36 +25,13 @@
             enter-active-class="animate__animated animate__fadeIn"
             leave-active-class="animate__animated animate__fadeOut"
           >
-            <!-- 二维码登录组件 -->
-            <div v-if="activeMode === LoginMode.QR && !isTransitioning" key="qr" class="phone">
-              <qr-login @login-success="handleLoginSuccess" @login-error="handleLoginError" />
-            </div>
-
-            <!-- 手机号登录 -->
+            <!-- Cookie登录组件 -->
             <div
-              v-else-if="activeMode === LoginMode.PHONE && !isTransitioning"
-              key="phone"
+              v-if="activeMode === LoginMode.COOKIE && !isTransitioning"
+              key="token"
               class="phone"
             >
-              <div class="login-title">{{ t('login.title.phone') }}</div>
-              <div class="phone-page">
-                <input
-                  v-model="phone"
-                  class="phone-input"
-                  type="text"
-                  :placeholder="t('login.placeholder.phone')"
-                />
-                <input
-                  v-model="password"
-                  class="phone-input"
-                  type="password"
-                  :placeholder="t('login.placeholder.password')"
-                />
-              </div>
-              <div class="text">{{ t('login.phoneTip') }}</div>
-              <n-button class="btn-login" @click="loginPhone()">{{
-                t('login.button.login')
-              }}</n-button>
+              <cookie-login @login-success="handleLoginSuccess" @login-error="handleLoginError" />
             </div>
 
             <!-- UID登录组件 -->
@@ -65,15 +42,6 @@
             >
               <uid-login @login-success="handleLoginSuccess" @login-error="handleLoginError" />
             </div>
-
-            <!-- Cookie登录组件 -->
-            <div
-              v-else-if="activeMode === LoginMode.COOKIE && !isTransitioning"
-              key="token"
-              class="phone"
-            >
-              <cookie-login @login-success="handleLoginSuccess" @login-error="handleLoginError" />
-            </div>
           </transition>
         </div>
       </div>
@@ -82,13 +50,10 @@
 </template>
 
 <script lang="ts" setup>
-import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import { loginByCellphone } from '@/api/login';
 import CookieLogin from '@/components/login/CookieLogin.vue';
-import QrLogin from '@/components/login/QrLogin.vue';
 import UidLogin from '@/components/login/UidLogin.vue';
 import { useUserStore } from '@/store/modules/user';
 import { setAnimationClass } from '@/utils';
@@ -97,64 +62,26 @@ defineOptions({
   name: 'Login'
 });
 
-// 登录模式枚举
+// 登录模式枚举（二维码登录已按需求移除，只留 Cookie + UID）
 enum LoginMode {
-  QR = 'qr',
-  PHONE = 'phone',
-  UID = 'uid',
-  COOKIE = 'cookie'
+  COOKIE = 'cookie',
+  UID = 'uid'
 }
 
 const { t } = useI18n();
-const message = useMessage();
 const router = useRouter();
 const userStore = useUserStore();
 
-// 当前激活的登录模式
-const activeMode = ref<LoginMode>(LoginMode.QR);
+// 当前激活的登录模式（默认 Cookie 登录）
+const activeMode = ref<LoginMode>(LoginMode.COOKIE);
 // 用于控制内容切换动画
 const isTransitioning = ref(false);
 
 // 登录选项配置
 const loginTabs = computed(() => [
-  { key: LoginMode.QR, label: t('login.title.qr') },
   { key: LoginMode.COOKIE, label: t('login.title.cookie') },
   { key: LoginMode.UID, label: t('login.title.uid') }
 ]);
-
-// 手机号登录
-const phone = ref('');
-const password = ref('');
-const loginPhone = async () => {
-  try {
-    if (!phone.value.trim()) {
-      message.error(t('login.message.phoneRequired'));
-      return;
-    }
-    if (!password.value.trim()) {
-      message.error(t('login.message.passwordRequired'));
-      return;
-    }
-
-    const { data } = await loginByCellphone(phone.value, password.value);
-    if (data.code === 200) {
-      message.success(t('login.message.loginSuccess'));
-      userStore.setUser(data.profile);
-      localStorage.setItem('token', data.cookie);
-      // 手机登录拿到的是真实 cookie，但 loginType 不写就会残留上一次的值（如 'uid'），
-      // 把云端记录/心动模式等入口一直判成无权限
-      userStore.setLoginType('token');
-      setTimeout(() => {
-        router.push('/user');
-      }, 1000);
-    } else {
-      message.error(t('login.message.phoneLoginFailed'));
-    }
-  } catch (error) {
-    message.error(t('login.message.phoneLoginFailed'));
-    console.error(t('login.message.loginFailed') + ':', error);
-  }
-};
 
 // 切换登录模式（带动画效果）
 const switchToMode = (mode: LoginMode) => {

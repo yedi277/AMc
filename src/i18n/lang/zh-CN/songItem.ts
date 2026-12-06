@@ -16,6 +16,8 @@ export default {
     addToPlaylistNeedLogin: '请使用 Cookie 或扫码登录后再添加到歌单（UID 登录无法使用此功能）',
     downloadFailed: '下载失败',
     downloadQueued: '已加入下载队列',
+    alreadyOffline: '该歌曲已在离线库中',
+    downloadUnsupported: '当前环境不支持此下载功能',
     addedToNextPlay: '已添加到下一首播放',
     getUrlFailed: '获取音乐下载地址失败，请检查是否登录',
     noLyric: '该歌曲暂无歌词',

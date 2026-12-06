@@ -11,5 +11,22 @@ export default {
   rescan: 'Rescan',
   songCount: '{count} songs',
   removeFromLibrary: 'Remove from Library',
-  removedFromLibrary: 'Removed from library (file not deleted)'
+  removedFromLibrary: 'Removed from library (file not deleted)',
+  sizeLimitPlaceholder: 'Less than (MB)',
+  blockFolder: 'Block this folder',
+  folderBlocked: 'Folder blocked with its songs',
+  blockedFolders: 'Blocked folders',
+  unblock: 'Unblock',
+  noBlockedFolders: 'No blocked folders',
+  otherFolder: 'Other folders',
+  chooseThisFolder: 'Choose this folder',
+  noSubFolder: 'No subfolders',
+  readDirFailed: 'Failed to read directory (storage permission denied?)',
+  storagePermissionDenied: 'Storage permission denied, cannot scan local music',
+  downloading: 'Downloading',
+  downloaded: 'Downloaded',
+  noDownloading: 'No active download tasks',
+  noDownloaded: 'No downloaded songs yet',
+  taskQueued: 'Queued…',
+  taskFailed: 'Download failed'
 };

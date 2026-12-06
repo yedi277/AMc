@@ -5,7 +5,8 @@
   <!-- PC 端 / 浏览器移动端 / 平板模式 保持原有布局 -->
   <div v-else class="layout-page" :class="{ mobile: settingsStore.isMobile }">
     <div id="layout-main" class="layout-main">
-      <title-bar />
+      <!-- App 内（Capacitor）无窗口控制需求，顶栏无实际作用，隐藏 -->
+      <title-bar v-if="!isCapacitorNative" />
       <div class="layout-main-page">
         <!-- 侧边菜单栏 -->
         <app-menu v-if="!settingsStore.isMobile" class="menu" :menus="menuStore.menus" />
@@ -67,6 +68,8 @@ import otherRouter from '@/router/other';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
+import { isCapacitorNative } from '@/services/offlineDownload';
+import { enableBackgroundAudio } from '@/services/backgroundAudio';
 import { isElectron } from '@/utils';
 
 // 关键布局组件同步导入（始终可见，避免加载闪烁）
@@ -122,6 +125,11 @@ const isPhone = computed(() => settingsStore.isMobile);
 onMounted(() => {
   settingsStore.initializeSettings();
   settingsStore.initializeTheme();
+
+  // App 内默认开启后台播放（设置里 backgroundPlay === false 才关闭），锁屏后音乐不中断
+  if (isCapacitorNative && settingsStore.setData?.backgroundPlay !== false) {
+    enableBackgroundAudio();
+  }
 
   // Mini 模式下点了"添加到歌单"会记录歌曲并恢复主窗口，这里接力打开抽屉（#504）
   const pendingSongId = localStorage.getItem('pendingAddToPlaylistSongId');

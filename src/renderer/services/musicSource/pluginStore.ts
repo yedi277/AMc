@@ -14,6 +14,7 @@ import type {
   MusicSourcePluginDialect,
   MusicSourcePluginVar
 } from '@/types/musicSourcePlugin';
+import { downgradeModernSyntax } from '@/utils/downgradeModernSyntax';
 import {
   detectMusicSourcePluginDialect,
   hashMusicSource,
@@ -71,6 +72,10 @@ export const MusicSourcePluginStore = {
     source: string,
     options: { name?: string; sourceUrl?: string } = {}
   ): Promise<PluginInstallResult> {
+    // 语法降级：Chrome 79 WebView 不认识 `?.`/`??` 等 Chrome 80+ 语法，
+    // 含新语法的脚本在沙箱 Worker 里解析即崩。入库前统一降级，
+    // 入库的就是降级后的源码（运行时 Worker 也因此不再踩语法坑）。
+    source = await downgradeModernSyntax(source);
     let dialect = detectMusicSourcePluginDialect(source);
     if (source.length > MAX_SOURCE_BYTES) {
       throw new Error('音源脚本不能超过 2 MB。');

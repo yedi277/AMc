@@ -12,30 +12,6 @@
         />
       </setting-item>
 
-      <setting-item v-if="isElectron" :title="t('settings.playback.musicSources')">
-        <template #description>
-          <div class="flex items-center gap-2">
-            <n-switch v-model:value="setData.enableMusicUnblock">
-              <template #checked>{{ t('common.on') }}</template>
-              <template #unchecked>{{ t('common.off') }}</template>
-            </n-switch>
-            <span>{{ t('settings.playback.musicUnblockEnableDesc') }}</span>
-          </div>
-          <div v-if="setData.enableMusicUnblock" class="mt-2 text-sm">
-            <span class="text-gray-500">{{ t('settings.playback.selectedMusicSources') }}</span>
-            <span v-if="musicSources.length > 0" class="text-gray-400">{{
-              musicSources.join(', ')
-            }}</span>
-            <span v-else class="text-red-500 text-xs">{{
-              t('settings.playback.noMusicSources')
-            }}</span>
-          </div>
-        </template>
-        <s-btn :disabled="!setData.enableMusicUnblock" @click="showMusicSourcesModal = true">
-          {{ t('settings.playback.configureMusicSources') }}
-        </s-btn>
-      </setting-item>
-
       <setting-item
         v-if="platform === 'darwin'"
         :title="t('settings.playback.showStatusBar')"
@@ -65,12 +41,47 @@
         />
       </setting-item>
 
+      <!-- 本地音乐播放列表范围：按分组（单独文件夹）或全库（累计文件夹） -->
+      <setting-item
+        :title="t('settings.playback.localMusicPlaylistByGroup')"
+        :description="t('settings.playback.localMusicPlaylistByGroupDesc')"
+      >
+        <n-switch v-model:value="setData.localMusicPlaylistByGroup">
+          <template #checked>{{ t('common.on') }}</template>
+          <template #unchecked>{{ t('common.off') }}</template>
+        </n-switch>
+      </setting-item>
+
       <!-- 纯净模式常驻开关：为播放页的隐式悬停唤出提供显式退出入口（#758） -->
       <setting-item
         :title="t('settings.playback.pureMode')"
         :description="t('settings.playback.pureModeDesc')"
       >
         <n-switch v-model:value="pureModeEnabled">
+          <template #checked>{{ t('common.on') }}</template>
+          <template #unchecked>{{ t('common.off') }}</template>
+        </n-switch>
+      </setting-item>
+
+      <!-- 离线下载开关（Capacitor App 环境）：默认关闭 -->
+      <setting-item
+        v-if="!isElectron"
+        :title="t('settings.playback.offlineDownload')"
+        :description="t('settings.playback.offlineDownloadDesc')"
+      >
+        <n-switch :value="setData.offlineDownload === true" @update:value="setData.offlineDownload = $event">
+          <template #checked>{{ t('common.on') }}</template>
+          <template #unchecked>{{ t('common.off') }}</template>
+        </n-switch>
+      </setting-item>
+
+      <!-- 后台播放开关（Capacitor App 环境）：默认开启，锁屏后音乐不中断 -->
+      <setting-item
+        v-if="isBackgroundAudioSupported()"
+        :title="t('settings.playback.backgroundPlay')"
+        :description="t('settings.playback.backgroundPlayDesc')"
+      >
+        <n-switch :value="setData.backgroundPlay !== false" @update:value="handleBackgroundPlayChange">
           <template #checked>{{ t('common.on') }}</template>
           <template #unchecked>{{ t('common.off') }}</template>
         </n-switch>
@@ -104,12 +115,6 @@
         </a>
       </div>
     </div>
-
-    <music-source-settings
-      v-if="isElectron"
-      v-model:show="showMusicSourcesModal"
-      v-model:sources="musicSources"
-    />
   </div>
 </template>
 
@@ -118,18 +123,19 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import AudioDeviceSettings from '@/components/settings/AudioDeviceSettings.vue';
-import MusicSourceSettings from '@/components/settings/MusicSourceSettings.vue';
-import { type Platform } from '@/types/music';
+import {
+  disableBackgroundAudio,
+  enableBackgroundAudio,
+  isBackgroundAudioSupported,
+  requestBatteryExemption
+} from '@/services/backgroundAudio';
 import { isElectron } from '@/utils';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig, writeLyricConfig } from '@/utils/lyricConfig';
 
 import { SETTINGS_DATA_KEY } from '../keys';
-import SBtn from '../SBtn.vue';
 import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SSelect from '../SSelect.vue';
-
-const ALL_PLATFORMS: Platform[] = ['migu', 'kugou', 'kuwo', 'pyncmd'];
 
 const memberLinks = [
   { name: '网易云音乐会员', url: 'https://music.163.com/store/vip' },
@@ -140,8 +146,6 @@ const memberLinks = [
 const { t } = useI18n();
 const setData = inject(SETTINGS_DATA_KEY)!;
 const platform = window.electron ? window.electron.ipcRenderer.sendSync('get-platform') : 'web';
-
-const showMusicSourcesModal = ref(false);
 
 // 纯净模式开关：与播放页共享 localStorage 配置，通过自定义事件双向实时同步
 const pureModeEnabled = ref(readLyricConfig().pureModeEnabled);
@@ -174,19 +178,20 @@ const qualityOptions = computed(() => [
   { label: t('settings.playback.qualityOptions.jymaster'), value: 'jymaster' }
 ]);
 
+// 后台播放开关：默认开启（backgroundPlay 未设置视为开启）
+// 开启时顺带请求电池优化豁免（已在名单内则系统不弹窗）
+const handleBackgroundPlayChange = (value: boolean) => {
+  setData.value.backgroundPlay = value;
+  if (value) {
+    enableBackgroundAudio();
+    requestBatteryExemption();
+  } else {
+    disableBackgroundAudio();
+  }
+};
+
 const singleSongPlayModeOptions = computed(() => [
   { label: t('settings.playback.singleSongPlayModeOptions.replace'), value: 'replace' },
   { label: t('settings.playback.singleSongPlayModeOptions.add'), value: 'add' }
 ]);
-
-const musicSources = computed({
-  get: () => {
-    if (!setData.value.enabledMusicSources) return ALL_PLATFORMS;
-    return setData.value.enabledMusicSources as Platform[];
-  },
-  set: (newValue: Platform[]) => {
-    const valuesToSet = newValue.length > 0 ? [...new Set(newValue)] : ALL_PLATFORMS;
-    setData.value = { ...setData.value, enabledMusicSources: valuesToSet };
-  }
-});
 </script>

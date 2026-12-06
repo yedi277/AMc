@@ -11,5 +11,22 @@ export default {
   rescan: '重新扫描',
   songCount: '{count} 首歌曲',
   removeFromLibrary: '从本地列表移除',
-  removedFromLibrary: '已从本地列表移除（不删除文件）'
+  removedFromLibrary: '已从本地列表移除（不删除文件）',
+  sizeLimitPlaceholder: '小于(MB)',
+  blockFolder: '屏蔽此文件夹',
+  folderBlocked: '已屏蔽该文件夹及其歌曲',
+  blockedFolders: '已屏蔽的文件夹',
+  unblock: '解除屏蔽',
+  noBlockedFolders: '没有被屏蔽的文件夹',
+  otherFolder: '其他文件夹',
+  chooseThisFolder: '选择此文件夹',
+  noSubFolder: '没有子文件夹',
+  readDirFailed: '读取目录失败（可能没有存储权限）',
+  storagePermissionDenied: '未获得存储权限，无法扫描本地音乐',
+  downloading: '正在下载',
+  downloaded: '已下载',
+  noDownloading: '没有进行中的下载任务',
+  noDownloaded: '暂无已下载歌曲',
+  taskQueued: '排队中…',
+  taskFailed: '下载失败'
 };

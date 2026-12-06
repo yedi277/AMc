@@ -17,6 +17,8 @@ export default {
       'Please log in with Cookie or QR code to add songs to a playlist (not available for UID login)',
     downloadFailed: 'Download failed',
     downloadQueued: 'Added to download queue',
+    alreadyOffline: 'Song already in offline library',
+    downloadUnsupported: 'Download is not supported in the current environment',
     addedToNextPlay: 'Added to play next',
     getUrlFailed: 'Failed to get music download URL, please check if logged in',
     noLyric: 'No lyrics available for this song',

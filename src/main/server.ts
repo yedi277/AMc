@@ -43,6 +43,13 @@ function checkPortAvailable(port: number): Promise<boolean> {
   });
 }
 
+let apiServer: { server?: import('http').Server } | null = null;
+
+function isLanApiEnabled(): boolean {
+  const settings = store.get('set') as any;
+  return !!settings?.lanApiEnabled;
+}
+
 async function startMusicApi(): Promise<void> {
   console.log('MUSIC API STARTING...');
 
@@ -67,18 +74,56 @@ async function startMusicApi(): Promise<void> {
     store.set('set', { ...settings, musicApiPort: port });
   }
 
+  // 监听地址: 默认仅本机回环；用户在设置里开启「局域网 API」后监听所有网卡
+  const host = isLanApiEnabled() ? '0.0.0.0' : '127.0.0.1';
+
   try {
     const server = require('netease-cloud-music-api-alger/server');
-    await server.serveNcmApi({
+    apiServer = await server.serveNcmApi({
       port,
-      // 安全默认值：仅监听本机回环地址，避免对局域网暴露
-      host: '127.0.0.1'
+      host
     });
-    console.log(`MUSIC API STARTED on port ${port}`);
+    console.log(`MUSIC API STARTED on ${host}:${port}`);
   } catch (error) {
     console.error(`MUSIC API 启动失败:`, error);
     throw error;
   }
 }
+
+/** 当前 API 服务信息（设置页展示用） */
+async function getMusicApiInfo(): Promise<{
+  lanApiEnabled: boolean;
+  port: number;
+  lanAddresses: string[];
+}> {
+  const settings = store.get('set') as any;
+  const port = settings?.musicApiPort || 30488;
+  const lanAddresses: string[] = [];
+  const ifaces = os.networkInterfaces();
+  for (const key of Object.keys(ifaces)) {
+    for (const it of ifaces[key] || []) {
+      if (it.family === 'IPv4' && !it.internal) {
+        lanAddresses.push(`http://${it.address}:${port}`);
+      }
+    }
+  }
+  return { lanApiEnabled: isLanApiEnabled(), port, lanAddresses };
+}
+
+ipcMain.handle('music-api:get-info', async () => getMusicApiInfo());
+
+ipcMain.handle('music-api:set-lan', async (_event, enabled: boolean) => {
+  const settings = store.get('set') as any;
+  store.set('set', { ...settings, lanApiEnabled: !!enabled });
+
+  // 动态重启: 关闭现有服务并按新 host 重新监听（端口不变）
+  if (apiServer?.server) {
+    await new Promise<void>((resolve) => apiServer!.server!.close(() => resolve()));
+    apiServer = null;
+  }
+  await startMusicApi();
+
+  return getMusicApiInfo();
+});
 
 export { startMusicApi };

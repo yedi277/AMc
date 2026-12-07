@@ -20,6 +20,7 @@ type SetConfig = {
   author: string;
   authorUrl: string;
   musicApiPort: number;
+  lanApiEnabled: boolean;
   closeAction: 'ask' | 'minimize' | 'close';
   musicQuality: string;
   fontFamily: string;

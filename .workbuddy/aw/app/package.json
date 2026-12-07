@@ -1,0 +1,60 @@
+{
+  "name": "AlgerMusicPlayer",
+  "version": "5.1.0",
+  "description": "Alger Music Player",
+  "author": "Alger <algerkc@qq.com>",
+  "main": "./out/main/index.js",
+  "homepage": "https://github.com/algerkong/AlgerMusicPlayer",
+  "lint-staged": {
+    "*.{ts,tsx,vue,js}": [
+      "eslint --fix"
+    ],
+    "*.{ts,tsx,vue,js,css,scss,md,json}": [
+      "prettier --write"
+    ]
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/filesystem": "^6.0.4",
+    "@electron-toolkit/preload": "^3.0.2",
+    "@electron-toolkit/utils": "^4.0.0",
+    "@httptoolkit/dbus-native": "^0.1.5",
+    "@unblockneteasemusic/server": "^0.27.10",
+    "big-integer": "^1.6.52",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.5",
+    "crypto-js": "^4.2.0",
+    "dayjs": "^1.11.23",
+    "electron-store": "^8.2.0",
+    "electron-updater": "^6.6.2",
+    "electron-window-state": "^5.0.3",
+    "express": "^4.22.1",
+    "fflate": "^0.8.3",
+    "file-type": "^22.3.0",
+    "flac-tagger": "^1.0.7",
+    "font-list": "^1.6.0",
+    "form-data": "^4.0.5",
+    "husky": "^9.1.7",
+    "jsencrypt": "^3.5.4",
+    "mpris-service": "^2.1.2",
+    "music-metadata": "^12.5.0",
+    "netease-cloud-music-api-alger": "^4.32.0",
+    "node-fetch": "^2.7.0",
+    "node-machine-id": "^1.1.12",
+    "pinia-plugin-persistedstate": "^4.7.1",
+    "vue-i18n": "^11.2.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  },
+  "optionalDependencies": {
+    "jsbi": "^4.3.2",
+    "x11": "^2.3.0"
+  }
+}

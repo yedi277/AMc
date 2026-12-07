@@ -55,6 +55,22 @@
       </template>
     </setting-item>
 
+    <setting-item
+      :title="t('settings.application.fileAssociation')"
+      :description="t('settings.application.fileAssociationDesc')"
+    >
+      <template #action>
+        <div class="flex items-center gap-2">
+          <s-btn :loading="associating" @click="associateAudioFiles">
+            {{ t('settings.application.fileAssociationRegister') }}
+          </s-btn>
+          <s-btn :loading="unassociating" variant="ghost" @click="unassociateAudioFiles">
+            {{ t('settings.application.fileAssociationUnregister') }}
+          </s-btn>
+        </div>
+      </template>
+    </setting-item>
+
     <setting-item :title="t('webdav.title')" :description="t('webdav.entryDesc')">
       <s-btn @click="showWebdavModal = true">{{ t('common.configure') }}</s-btn>
     </setting-item>
@@ -103,6 +119,44 @@ const selectDownloadPath = async () => {
 
 const openDownloadPath = () => {
   openDirectory(setData.value.downloadPath, message);
+};
+
+// ── 文件关联（Windows 注册表 HKCU，无需管理员权限） ──
+const associating = ref(false);
+const unassociating = ref(false);
+
+const associateAudioFiles = async () => {
+  if (!window.electron?.ipcRenderer) return;
+  associating.value = true;
+  try {
+    const result = await window.electron.ipcRenderer.invoke('register-file-associations');
+    if (result?.error) {
+      message.error(`${t('settings.application.fileAssociationFailed')}：${result.error}`);
+    } else {
+      message.success(
+        `${t('settings.application.fileAssociationDone')}（mp3 / flac / wav / ogg / m4a / aac）`
+      );
+    }
+  } catch (error) {
+    console.error('文件关联失败:', error);
+    message.error(t('settings.application.fileAssociationFailed'));
+  } finally {
+    associating.value = false;
+  }
+};
+
+const unassociateAudioFiles = async () => {
+  if (!window.electron?.ipcRenderer) return;
+  unassociating.value = true;
+  try {
+    await window.electron.ipcRenderer.invoke('unregister-file-associations');
+    message.success(t('settings.application.fileAssociationRemoved'));
+  } catch (error) {
+    console.error('取消文件关联失败:', error);
+    message.error(t('settings.application.fileAssociationFailed'));
+  } finally {
+    unassociating.value = false;
+  }
 };
 
 const handleShortcutsChange = (shortcuts: any) => {

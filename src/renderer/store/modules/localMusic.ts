@@ -81,6 +81,8 @@ export const useLocalMusicStore = defineStore(
     const scanning = ref(false);
     /** 已扫描文件数（用于显示进度） */
     const scanProgress = ref(0);
+    /** 自定义分组（用户手动维护，歌曲以文件路径归组） */
+    const customGroups = ref<{ id: string; name: string; songs: string[] }[]>([]);
 
     /** IndexedDB 实例（延迟初始化） */
     let db: Awaited<ReturnType<typeof initLocalMusicDB>> | null = null;
@@ -479,6 +481,48 @@ export const useLocalMusicStore = defineStore(
       }
     }
 
+    // ==================== 自定义分组 ====================
+
+    /** 新建分组（重名自动加序号），返回分组 id */
+    function addCustomGroup(name: string): string {
+      const trimmed = (name || '').trim();
+      if (!trimmed) return '';
+      let finalName = trimmed;
+      let seq = 1;
+      while (customGroups.value.some((g) => g.name === finalName)) {
+        finalName = `${trimmed}(${seq++})`;
+      }
+      const id = `group-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      customGroups.value.push({ id, name: finalName, songs: [] });
+      return id;
+    }
+
+    /** 重命名分组 */
+    function renameCustomGroup(id: string, name: string): void {
+      const trimmed = (name || '').trim();
+      if (!trimmed) return;
+      const group = customGroups.value.find((g) => g.id === id);
+      if (group) group.name = trimmed;
+    }
+
+    /** 删除分组（歌曲本身不受影响） */
+    function deleteCustomGroup(id: string): void {
+      customGroups.value = customGroups.value.filter((g) => g.id !== id);
+    }
+
+    /** 整体设置分组包含的歌曲（文件路径列表） */
+    function setCustomGroupSongs(id: string, songs: string[]): void {
+      const group = customGroups.value.find((g) => g.id === id);
+      if (group) group.songs = [...songs];
+    }
+
+    /** 歌曲从所有分组移除（本地音乐删除歌曲时同步清理） */
+    function removeSongFromGroups(filePath: string): void {
+      for (const group of customGroups.value) {
+        group.songs = group.songs.filter((p) => p !== filePath);
+      }
+    }
+
     return {
       // 状态
       folderPaths,
@@ -486,6 +530,7 @@ export const useLocalMusicStore = defineStore(
       musicList,
       scanning,
       scanProgress,
+      customGroups,
 
       // 动作
       addFolder,
@@ -496,7 +541,12 @@ export const useLocalMusicStore = defineStore(
       scanFolders,
       loadFromCache,
       removeEntry,
-      clearCache
+      clearCache,
+      addCustomGroup,
+      renameCustomGroup,
+      deleteCustomGroup,
+      setCustomGroupSongs,
+      removeSongFromGroups
     };
   },
   {
@@ -505,7 +555,7 @@ export const useLocalMusicStore = defineStore(
     persist: {
       key: 'local-music-store',
       storage: localStorage,
-      pick: ['folderPaths', 'blockedFolders']
+      pick: ['folderPaths', 'blockedFolders', 'customGroups']
     }
   }
 );

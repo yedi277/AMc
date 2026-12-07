@@ -326,6 +326,18 @@ export function initializeLocalMusicScanner(): void {
     }
   });
 
+  // 解析单个音频文件元数据（系统文件关联「用本应用打开」场景）
+  ipcMain.handle('scan-single-audio-file', async (_, filePath: string) => {
+    try {
+      const ext = path.extname(filePath || '').toLowerCase();
+      if (!isSupportedFormat(ext)) return { error: '不支持的音频格式' };
+      return await parseMetadata(filePath);
+    } catch (error: any) {
+      console.error('解析单个音频文件失败:', error);
+      return { error: error?.message || '解析失败' };
+    }
+  });
+
   // 扫描指定文件夹中的音乐文件（包含修改时间）
   ipcMain.handle('scan-local-music-with-stats', async (_, folderPath: string) => {
     try {

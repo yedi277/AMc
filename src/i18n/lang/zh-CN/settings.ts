@@ -224,6 +224,14 @@ export default {
     unlimitedDownloadDesc: '开启后将无限制下载音乐（可能出现下载失败的情况）, 默认限制 300 首',
     downloadPath: '下载目录',
     downloadPathDesc: '选择音乐文件的下载位置',
+    fileAssociation: '文件关联',
+    fileAssociationDesc:
+      '把常见音频文件（mp3/flac/wav/ogg/m4a/aac）关联到本应用：资源管理器右键出现「用 AlgerMusicPlayer 播放」，打开后直接加入播放列表并播放',
+    fileAssociationRegister: '立即关联',
+    fileAssociationUnregister: '取消关联',
+    fileAssociationDone: '关联成功，可在资源管理器右键音频文件选择本应用',
+    fileAssociationRemoved: '已取消文件关联',
+    fileAssociationFailed: '文件关联操作失败',
     remoteControl: '远程控制',
     remoteControlDesc: '设置远程控制功能'
   },

@@ -1118,6 +1118,31 @@ class DiskCacheManager {
       }
 
       await fs.promises.copyFile(entry.filePath, target);
+
+      // 注册进「已下载」记录（downloadedSongs，与正常下载同一数据源），
+      // 让缓存复制出来的文件也出现在 下载页 / 本地音乐「已下载」列表
+      try {
+        const configStore = getStore();
+        if (configStore) {
+          const songInfos = (configStore.get('downloadedSongs') || {}) as Record<string, any>;
+          songInfos[target] = {
+            id: entry.songId || 0,
+            name: entry.title || path.basename(target, ext),
+            filename: path.basename(target),
+            picUrl: '',
+            ar: [{ name: entry.artist || '未知歌手' }],
+            al: { picUrl: '', name: entry.title || '' },
+            size: entry.size,
+            path: target,
+            downloadTime: Date.now(),
+            type: ext.replace(/^\./, '')
+          };
+          configStore.set('downloadedSongs', songInfos);
+        }
+      } catch (regError) {
+        console.error('注册已下载记录失败:', regError);
+      }
+
       return { success: true, path: target };
     } catch (error) {
       console.error('复制缓存歌曲失败:', error);

@@ -1,6 +1,6 @@
 import { electronApp, optimizer } from '@electron-toolkit/utils';
 import { app, dialog, ipcMain, nativeImage, protocol, session } from 'electron';
-import { join } from 'path';
+import { join, extname } from 'path';
 
 // 全局兜底（#714）：Windows 上 config.json 等文件可能被杀毒/云同步软件短暂锁定，
 // electron-store 读写撞锁会抛 EBUSY 等未捕获异常，Electron 默认弹出致命错误框。
@@ -56,6 +56,7 @@ import { loadLyricWindow } from './lyric';
 import { initializeCacheManager } from './modules/cache';
 import { initializeConfig } from './modules/config';
 import { initializeDownloadManager, setDownloadManagerWindow } from './modules/downloadManager';
+import { initializeFileAssociations } from './modules/fileAssociations';
 import { initializeFileManager } from './modules/fileManager';
 import { initializeFonts } from './modules/fonts';
 import { initializeLocalMusicScanner } from './modules/localMusicScanner';
@@ -111,6 +112,17 @@ function initialize(configStore: any) {
   // 初始化本地音乐扫描模块
   initializeLocalMusicScanner();
 
+  // 初始化文件关联（注册表读写 IPC）
+  initializeFileAssociations();
+
+  // 文件关联冷启动：本次启动 argv 里带的音频文件，等渲染进程来取
+  pendingOpenAudioFiles = extractAudioPaths(process.argv);
+  ipcMain.handle('take-open-file-args', () => {
+    const files = pendingOpenAudioFiles;
+    pendingOpenAudioFiles = [];
+    return files;
+  });
+
   // 创建主窗口
   mainWindow = createMainWindow(icon);
 
@@ -148,6 +160,23 @@ function initialize(configStore: any) {
 // 检查是否为第一个实例
 const isSingleInstance = app.requestSingleInstanceLock();
 
+// ── 文件关联打开：从 argv 提取音频文件路径 ─────────────────────────
+const OPEN_AUDIO_EXTS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac'] as const;
+
+/** 从启动参数中提取存在的音频文件路径 */
+const extractAudioPaths = (argv: string[]): string[] => {
+  return (argv || [])
+    .slice(1) // 去掉 exe 自身
+    .filter((arg) => {
+      if (!arg || arg.startsWith('-')) return false;
+      const ext = extname(arg).toLowerCase();
+      return (OPEN_AUDIO_EXTS as readonly string[]).includes(ext);
+    });
+};
+
+/** 待渲染进程取走的待播放文件（首实例冷启动场景） */
+let pendingOpenAudioFiles: string[] = [];
+
 if (!isSingleInstance) {
   app.quit();
 } else {
@@ -174,7 +203,12 @@ if (!isSingleInstance) {
     // 如果配置读取失败，默认启用GPU加速
   }
   // 当第二个实例启动时，将焦点转移到第一个实例的窗口
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    // 文件关联打开：第二个实例带的音频文件路径转发给渲染进程直接播放
+    const audioFiles = extractAudioPaths(argv);
+    if (audioFiles.length && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('open-audio-file', audioFiles);
+    }
     if (mainWindow) {
       if (mainWindow.isMinimized()) {
         mainWindow.restore();

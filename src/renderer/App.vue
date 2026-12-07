@@ -21,6 +21,7 @@ import { useRouter } from 'vue-router';
 import DisclaimerModal from '@/components/common/DisclaimerModal.vue';
 import { LANGUAGE_DISPLAY_NAMES } from '@i18n/languages';
 import { usePlayerStore } from '@/store/modules/player';
+import type { SongResult } from '@/types/music';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
 import { useSettingsStore } from '@/store/modules/settings';
 import { useUserStore } from '@/store/modules/user';
@@ -236,6 +237,54 @@ onMounted(async () => {
 
     const { initWebdavAutoSync } = await import('@/services/webdavSync');
     initWebdavAutoSync();
+
+    // ── 文件关联：「用 AlgerMusicPlayer 播放」音频文件 ──
+    // 注册表关联后，双击/右键打开音频文件会带路径启动应用（首启动或第二实例）
+    const hashPath = (p: string): string => {
+      let hash = 0;
+      for (let i = 0; i < p.length; i++) {
+        hash = ((hash << 5) - hash + p.charCodeAt(i)) | 0;
+      }
+      return (hash >>> 0).toString(16);
+    };
+    const openAudioFiles = async (paths: string[]): Promise<void> => {
+      if (!paths?.length) return;
+      const { toSongResult } = await import('@/utils/localMusicUtils');
+      const songs: SongResult[] = [];
+      for (const p of paths) {
+        try {
+          const meta = await window.electron.ipcRenderer.invoke('scan-single-audio-file', p);
+          if (!meta || meta.error || !meta.filePath) continue;
+          songs.push(toSongResult({ ...meta, id: hashPath(p) } as any));
+        } catch {
+          continue; // 单个文件解析失败不影响其余
+        }
+      }
+      if (!songs.length) return;
+      try {
+        await playerStore.setPlay(songs[0]);
+        playerStore.setPlayMusic(true);
+        playerStore.setIsPlay(true);
+        for (const s of songs.slice(1)) {
+          if (!playerStore.playList.some((x) => String(x.id) === String(s.id))) {
+            playerStore.playList.push(s);
+          }
+        }
+        router.push('/');
+      } catch (error) {
+        console.error('[App] 文件关联打开播放失败:', error);
+      }
+    };
+    window.electron.ipcRenderer.on('open-audio-file', (_event, files: string[]) => {
+      openAudioFiles(files);
+    });
+    // 冷启动：本次启动 argv 携带的音频文件
+    try {
+      const pending = await window.electron.ipcRenderer.invoke('take-open-file-args');
+      if (pending?.length) openAudioFiles(pending);
+    } catch {
+      /* 主进程未注册时忽略 */
+    }
   }
 });
 </script>

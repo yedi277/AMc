@@ -229,6 +229,14 @@ export default {
     unlimitedDownloadDesc: 'Enable unlimited download mode for music , default limit 300 songs',
     downloadPath: 'Download Directory',
     downloadPathDesc: 'Choose download location for music files',
+    fileAssociation: 'File Associations',
+    fileAssociationDesc:
+      'Associate common audio files (mp3/flac/wav/ogg/m4a/aac) with this app: a "Play with AlgerMusicPlayer" entry appears in Explorer context menus; opened files are added to the playlist and played directly',
+    fileAssociationRegister: 'Associate now',
+    fileAssociationUnregister: 'Remove',
+    fileAssociationDone: 'Associated. Right-click audio files in Explorer to use this app',
+    fileAssociationRemoved: 'File associations removed',
+    fileAssociationFailed: 'File association operation failed',
     remoteControl: 'Remote Control',
     remoteControlDesc: 'Set remote control function'
   },

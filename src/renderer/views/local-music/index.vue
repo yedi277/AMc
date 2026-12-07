@@ -285,7 +285,7 @@
                   "
                   @click="downloadTab = 'done'"
                 >
-                  {{ t('localMusic.downloaded') }}（{{ downloadStore.offlineList.length }}）
+                  {{ t('localMusic.downloaded') }}（{{ doneList.length }}）
                 </button>
                 <!-- 已缓存歌曲（桌面磁盘缓存 / 安卓缓存歌曲 / Web音频缓存） -->
                 <button
@@ -433,15 +433,28 @@
 
             <!-- 已下载 -->
             <div v-else-if="downloadTab === 'done'" class="divide-y divide-neutral-100 dark:divide-white/5">
+              <!-- 桌面端：顶部工具行（打开下载文件夹） -->
+              <div v-if="isElectron" class="flex items-center justify-between px-4 pt-3 pb-1">
+                <span class="text-[11px] text-neutral-400">
+                  {{ t('localMusic.doneCountTip', { n: doneList.length }) }}
+                </span>
+                <button
+                  class="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                  @click="openDownloadsFolder"
+                >
+                  <i class="ri-folder-open-line text-sm"></i>
+                  {{ t('localMusic.openDownloadFolder') }}
+                </button>
+              </div>
               <p
-                v-if="downloadStore.offlineList.length === 0"
+                v-if="doneList.length === 0"
                 class="px-4 py-8 text-center text-xs text-neutral-400"
               >
                 {{ t('localMusic.noDownloaded') }}
               </p>
               <div
-                v-for="record in downloadStore.offlineList"
-                :key="record.id"
+                v-for="record in doneList"
+                :key="record.key"
                 class="group flex items-center gap-3 px-4 py-3"
               >
                 <!-- 封面：点击播放 -->
@@ -483,6 +496,199 @@
                     <i class="ri-delete-bin-line text-sm"></i>
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 自定义分组：筛选 chips -->
+        <section
+          v-if="localMusicStore.customGroups.length > 0 || localMusicStore.musicList.length > 0"
+          class="page-padding-x mt-4"
+        >
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
+              :class="
+                activeGroupId === ''
+                  ? 'bg-primary text-white'
+                  : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+              "
+              @click="activeGroupId = ''"
+            >
+              {{ t('localMusic.allSongs') }}
+            </button>
+            <button
+              v-for="g in localMusicStore.customGroups"
+              :key="g.id"
+              class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors max-w-[180px] truncate"
+              :class="
+                activeGroupId === g.id
+                  ? 'bg-primary text-white'
+                  : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+              "
+              @click="activeGroupId = activeGroupId === g.id ? '' : g.id"
+            >
+              {{ g.name }}（{{ g.songs.length }}）
+            </button>
+            <button
+              class="px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800"
+              @click="showGroupManager = !showGroupManager"
+            >
+              <i class="ri-list-settings-line text-sm"></i>
+              {{ t('localMusic.groupManage') }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 自定义分组：管理面板 -->
+        <section v-if="showGroupManager" class="page-padding-x mt-3">
+          <div
+            class="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 overflow-hidden"
+          >
+            <div
+              class="flex items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-white/5"
+            >
+              <h3 class="text-sm font-bold text-neutral-900 dark:text-white">
+                {{ t('localMusic.groupManage') }}
+              </h3>
+              <button
+                class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800"
+                @click="showGroupManager = false"
+              >
+                <i class="ri-close-line"></i>
+              </button>
+            </div>
+            <div class="px-4 py-3 flex items-center gap-2">
+              <n-input
+                v-model:value="newGroupName"
+                size="small"
+                :placeholder="t('localMusic.groupNamePlaceholder')"
+                clearable
+                @keyup.enter="createGroup"
+              />
+              <s-btn class="!px-3 !py-1 !text-xs" @click="createGroup">
+                {{ t('localMusic.groupAdd') }}
+              </s-btn>
+            </div>
+            <div class="divide-y divide-neutral-100 dark:divide-white/5">
+              <p
+                v-if="localMusicStore.customGroups.length === 0"
+                class="px-4 py-6 text-center text-xs text-neutral-400"
+              >
+                {{ t('localMusic.groupEmpty') }}
+              </p>
+              <div
+                v-for="g in localMusicStore.customGroups"
+                :key="g.id"
+                class="px-4 py-2.5 flex items-center gap-2"
+              >
+                <template v-if="editingGroupId === g.id">
+                  <n-input
+                    v-model:value="editingGroupName"
+                    size="small"
+                    class="flex-1"
+                    @keyup.enter="saveGroupName(g.id)"
+                  />
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    @click="saveGroupName(g.id)"
+                  >
+                    <i class="ri-check-line"></i>
+                  </button>
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10"
+                    @click="editingGroupId = ''"
+                  >
+                    <i class="ri-close-line"></i>
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    class="flex-1 min-w-0 text-left flex items-center"
+                    @click="activeGroupId = activeGroupId === g.id ? '' : g.id"
+                  >
+                    <i class="ri-file-list-3-line text-neutral-400 mr-2"></i>
+                    <span class="text-sm truncate text-neutral-900 dark:text-white">{{ g.name }}</span>
+                    <span class="text-xs text-neutral-400 ml-2 shrink-0">({{ g.songs.length }})</span>
+                  </button>
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.groupPickSongs')"
+                    @click="openSongPicker(g)"
+                  >
+                    <i class="ri-play-list-add-line text-sm"></i>
+                  </button>
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.groupPlay')"
+                    @click="playGroup(g)"
+                  >
+                    <i class="ri-play-fill text-sm"></i>
+                  </button>
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.groupRename')"
+                    @click="startRenameGroup(g)"
+                  >
+                    <i class="ri-edit-line text-sm"></i>
+                  </button>
+                  <button
+                    class="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10"
+                    :title="t('common.delete')"
+                    @click="removeGroup(g.id)"
+                  >
+                    <i class="ri-delete-bin-line text-sm"></i>
+                  </button>
+                </template>
+              </div>
+            </div>
+            <!-- 选歌区 -->
+            <div
+              v-if="pickerGroup"
+              class="px-4 py-3 border-t border-neutral-100 dark:border-white/5"
+            >
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs text-neutral-500">
+                  {{ t('localMusic.groupPickSongs') }} · {{ pickerGroup.name }}
+                </span>
+                <button
+                  class="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10"
+                  @click="closeSongPicker"
+                >
+                  <i class="ri-close-line text-sm"></i>
+                </button>
+              </div>
+              <n-input
+                v-model:value="pickerSearch"
+                size="small"
+                :placeholder="t('localMusic.search')"
+                clearable
+                class="mb-2"
+              />
+              <div class="max-h-[280px] overflow-y-auto flex flex-col gap-1">
+                <label
+                  v-for="entry in pickerEntries"
+                  :key="entry.id"
+                  class="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  <n-checkbox
+                    :checked="pickerSelected.includes(entry.filePath)"
+                    @update:checked="(v: boolean) => togglePickerSong(entry.filePath, v)"
+                  />
+                  <span class="text-sm truncate flex-1 text-neutral-900 dark:text-white">
+                    {{ entry.title }}
+                  </span>
+                  <span class="text-xs text-neutral-400 truncate max-w-[140px]">
+                    {{ entry.artist }}
+                  </span>
+                </label>
+                <p
+                  v-if="pickerEntries.length === 0"
+                  class="py-4 text-center text-xs text-neutral-400"
+                >
+                  {{ t('localMusic.emptyState') }}
+                </p>
               </div>
             </div>
           </div>
@@ -534,9 +740,9 @@
                   {{ group.songs.length }}
                 </span>
               </button>
-              <!-- 屏蔽此文件夹（"其他文件夹"除外） -->
+              <!-- 屏蔽此文件夹（"其他文件夹"除外；自定义分组视图下不显示） -->
               <button
-                v-if="group.folder !== t('localMusic.otherFolder')"
+                v-if="group.folder !== t('localMusic.otherFolder') && activeGroupId === ''"
                 class="w-9 h-9 rounded-lg flex items-center justify-center text-neutral-700 dark:text-neutral-300 shrink-0 bg-white dark:bg-transparent"
                 :title="t('localMusic.blockFolder')"
                 @click="handleBlockFolder(group.folder)"
@@ -755,6 +961,8 @@ const handleDownloadCached = async (entry: CachedMusicEntry): Promise<void> => {
       );
       if (result?.success) {
         message.success(`${t('localMusic.cachedDownloadDone')}`);
+        // 已注册进主进程「已下载」记录，刷新列表让已下载页签立即显示
+        downloadStore.refreshCompleted().catch(() => undefined);
       } else {
         message.error(`${t('localMusic.cachedDownloadFailed')}${result?.error ? `：${result.error}` : ''}`);
       }
@@ -848,6 +1056,9 @@ const filteredList = computed(() => {
     // 被屏蔽文件夹下的条目不展示
     const folder = localMusicStore.folderPaths.find((f) => isUnderFolder(entry.filePath, f));
     if (folder && localMusicStore.blockedFolders.includes(folder)) return false;
+    // 自定义分组筛选：仅显示该分组包含的歌曲
+    const active = activeGroup.value;
+    if (active && !active.songs.includes(entry.filePath)) return false;
     return true;
   });
 });
@@ -872,6 +1083,15 @@ const songGroupKey = (entry: (typeof filteredList.value)[number]): string => {
 /** 分组 key → 该分组歌曲列表（播放上下文用：播放某分组时只加载这个分组的歌） */
 const groupSongsByFolder = computed(() => {
   const map = new Map<string, SongResult[]>();
+  // 选中自定义分组时展示为单一扁平分组（不按文件夹拆分）
+  const active = activeGroup.value;
+  if (active) {
+    map.set(
+      active.name,
+      filteredList.value.map(toSongResult)
+    );
+    return map;
+  }
   for (const entry of filteredList.value) {
     const key = songGroupKey(entry);
     const list = map.get(key) || [];
@@ -1062,6 +1282,9 @@ const filteredSongResults = computed(() => filteredList.value.map(toSongResult))
  */
 async function handleRemoveSong(id: number | string): Promise<void> {
   try {
+    // 同步从自定义分组清理（按文件路径归组）
+    const entry = localMusicStore.musicList.find((e) => String(e.id) === String(id));
+    if (entry) localMusicStore.removeSongFromGroups(entry.filePath);
     await localMusicStore.removeEntry(String(id));
     message.success(t('localMusic.removedFromLibrary'));
   } catch (error) {
@@ -1155,28 +1378,203 @@ const onImgError = (event: Event) => {
   (event.target as HTMLImageElement).style.visibility = 'hidden';
 };
 
-/** 播放已下载歌曲（复用下载页链路：本地文件优先播放） */
-const handlePlayDownloaded = async (record: OfflineDownloadRecord) => {
+// ==================== 已下载（桌面端：主进程下载记录；Capacitor：离线记录） ====================
+interface DoneRow {
+  key: string;
+  kind: 'desktop' | 'capacitor';
+  id: number;
+  name: string;
+  artistNames: string;
+  picUrl: string;
+  size: number;
+  ext: string;
+  path?: string;
+  offline?: OfflineDownloadRecord;
+}
+
+/** 已下载列表：桌面端读主进程 downloadedSongs 记录（含缓存复制出来的文件） */
+const doneList = computed<DoneRow[]>(() => {
+  if (isElectron) {
+    return downloadStore.completedList.map((item: any) => ({
+      key: `desktop-${item.path || item.id}`,
+      kind: 'desktop' as const,
+      id: item.id || 0,
+      name: item.name || item.filename || '未知歌曲',
+      artistNames: item.ar?.map((a: any) => a.name).join(' / ') || '',
+      picUrl: item.picUrl || '',
+      size: item.size || 0,
+      ext: (item.type || 'mp3').toUpperCase(),
+      path: item.path
+    }));
+  }
+  return downloadStore.offlineList.map((r) => ({
+    key: `offline-${r.filename}`,
+    kind: 'capacitor' as const,
+    id: r.id,
+    name: r.name,
+    artistNames: r.artistNames,
+    picUrl: r.picUrl,
+    size: r.size,
+    ext: r.ext.toUpperCase(),
+    offline: r
+  }));
+});
+
+/** djb2 路径 hash（与本地音乐 id 规则一致，用于构造临时播放条目） */
+const hashPath = (p: string): string => {
+  let hash = 0;
+  for (let i = 0; i < p.length; i++) {
+    hash = ((hash << 5) - hash + p.charCodeAt(i)) | 0;
+  }
+  return (hash >>> 0).toString(16);
+};
+
+/** 打开下载文件夹（桌面端：应用设置的下载目录，未设置则用系统下载目录） */
+const openDownloadsFolder = async (): Promise<void> => {
   try {
-    const song = await downloadStore.getOfflinePlayableSong(record);
+    let dir = settingsStore.setData?.downloadPath;
+    if (!dir && window.electron?.ipcRenderer) {
+      dir = await window.electron.ipcRenderer.invoke('get-downloads-path');
+    }
+    if (dir && window.electron?.ipcRenderer) {
+      window.electron.ipcRenderer.send('open-directory', dir);
+    }
+  } catch (error) {
+    console.error('打开下载文件夹失败:', error);
+  }
+};
+
+/** 播放桌面端已下载歌曲：直接播本地文件（local://），不重新在线解析 */
+const playDesktopCompleted = async (row: DoneRow): Promise<void> => {
+  const meta = {
+    filePath: row.path || '',
+    title: row.name,
+    artist: row.artistNames,
+    album: '',
+    duration: 0,
+    coverPath: null,
+    lyrics: null,
+    fileSize: row.size,
+    modifiedTime: 0
+  };
+  const song = toSongResult({ ...meta, id: hashPath(meta.filePath) } as any);
+  await playerStore.setPlay(song);
+  playerStore.setPlayMusic(true);
+  playerStore.setIsPlay(true);
+};
+
+/** 播放已下载歌曲（桌面播本地文件 / Capacitor 复用下载页链路） */
+const handlePlayDownloaded = async (row: DoneRow) => {
+  try {
+    if (row.kind === 'desktop') {
+      await playDesktopCompleted(row);
+      return;
+    }
+    const song = await downloadStore.getOfflinePlayableSong(row.offline!);
     await playerStore.setPlay(song);
     playerStore.setPlayMusic(true);
     playerStore.setIsPlay(true);
   } catch (error) {
     console.error('离线播放失败:', error);
-    message.error(`播放失败：${record.name}`);
+    message.error(`播放失败：${row.name}`);
   }
 };
 
 /** 删除已下载歌曲（文件 + 记录） */
-const handleDeleteDownloaded = async (record: OfflineDownloadRecord) => {
+const handleDeleteDownloaded = async (row: DoneRow) => {
   try {
-    await downloadStore.offlineDelete(record);
-    message.success(`已删除：${record.name}`);
+    if (row.kind === 'desktop') {
+      await window.api.downloadDeleteCompleted(row.path!);
+      await downloadStore.refreshCompleted();
+    } else {
+      await downloadStore.offlineDelete(row.offline!);
+    }
+    message.success(`已删除：${row.name}`);
   } catch (error) {
     console.error('删除离线歌曲失败:', error);
-    message.error(`删除失败：${record.name}`);
+    message.error(`删除失败：${row.name}`);
   }
+};
+
+// ==================== 自定义分组 ====================
+const activeGroupId = ref('');
+const activeGroup = computed(
+  () => localMusicStore.customGroups.find((g) => g.id === activeGroupId.value) || null
+);
+const showGroupManager = ref(false);
+const newGroupName = ref('');
+const editingGroupId = ref('');
+const editingGroupName = ref('');
+/** 当前正在选歌的分组（面板内嵌选歌区） */
+const pickerGroup = ref<{ id: string; name: string; songs: string[] } | null>(null);
+const pickerSearch = ref('');
+const pickerSelected = ref<string[]>([]);
+
+const createGroup = (): void => {
+  const id = localMusicStore.addCustomGroup(newGroupName.value);
+  if (id) newGroupName.value = '';
+};
+
+const startRenameGroup = (g: { id: string; name: string }): void => {
+  editingGroupId.value = g.id;
+  editingGroupName.value = g.name;
+};
+
+const saveGroupName = (id: string): void => {
+  localMusicStore.renameCustomGroup(id, editingGroupName.value);
+  editingGroupId.value = '';
+};
+
+const removeGroup = (id: string): void => {
+  localMusicStore.deleteCustomGroup(id);
+  if (activeGroupId.value === id) activeGroupId.value = '';
+  if (pickerGroup.value?.id === id) pickerGroup.value = null;
+};
+
+const openSongPicker = (g: { id: string; name: string; songs: string[] }): void => {
+  pickerGroup.value = g;
+  pickerSelected.value = [...g.songs];
+  pickerSearch.value = '';
+};
+
+const closeSongPicker = (): void => {
+  if (pickerGroup.value) {
+    localMusicStore.setCustomGroupSongs(pickerGroup.value.id, pickerSelected.value);
+  }
+  pickerGroup.value = null;
+};
+
+const togglePickerSong = (filePath: string, checked: boolean): void => {
+  const set = new Set(pickerSelected.value);
+  if (checked) set.add(filePath);
+  else set.delete(filePath);
+  pickerSelected.value = [...set];
+  if (pickerGroup.value) {
+    localMusicStore.setCustomGroupSongs(pickerGroup.value.id, pickerSelected.value);
+  }
+};
+
+/** 选歌候选：全库（搜索 + 正常音频过滤） */
+const pickerEntries = computed(() =>
+  filterByKeyword(localMusicStore.musicList, pickerSearch.value).filter(
+    (entry) => (entry.fileSize || 0) >= MIN_AUDIO_FILE_SIZE
+  )
+);
+
+/** 播放整个分组：分组歌曲作为播放上下文，从第一首开始播 */
+const playGroup = async (g: { id: string; name: string; songs: string[] }): Promise<void> => {
+  const byPath = new Map(localMusicStore.musicList.map((e) => [e.filePath, e]));
+  const songs = g.songs
+    .map((p) => byPath.get(p))
+    .filter((entry) => !!entry)
+    .map((entry) => toSongResult(entry as any));
+  if (!songs.length) {
+    message.warning(t('localMusic.groupEmptyPlay'));
+    return;
+  }
+  playerStore.prepareSongPlayback(songs[0], songs);
+  playerStore.setPlayMusic(true);
+  playerStore.setIsPlay(true);
 };
 
 // ==================== Lifecycle ====================
@@ -1199,6 +1597,10 @@ onMounted(async () => {
   }
   // 进入页面时从 IndexedDB 缓存加载音乐列表
   await localMusicStore.loadFromCache();
+  // 桌面端：进入页面刷新「已下载」记录（含缓存复制出来的文件）
+  if (isElectron) {
+    downloadStore.refreshCompleted().catch(() => undefined);
+  }
 });
 </script>
 

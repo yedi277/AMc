@@ -236,7 +236,29 @@
       "include": "build/installer.nsh",
       "deleteAppDataOnUninstall": true,
       "uninstallDisplayName": "AlgerMusicPlayer"
-    }
+    },
+    "files": [
+      "package.json",
+      "out/**",
+      "resources/**",
+      "node_modules/**",
+      "!node_modules/@capacitor/**",
+      "!node_modules/native-run/**",
+      "!node_modules/**/{*.md,*.map,LICENSE,*.markdown,*.ts}",
+      "!node_modules/**/{test,tests,__tests__,docs,doc,examples,example,coverage,.github,.vscode,.idea,.bin}/**",
+      "!android/**",
+      "!src/**",
+      "!docs/**",
+      "!tests/**",
+      "!scripts/**",
+      "!build/**"
+    ],
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "zh-TW",
+      "en-US"
+    ]
   },
   "pnpm": {
     "onlyBuiltDependencies": [

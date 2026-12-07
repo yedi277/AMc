@@ -8,7 +8,9 @@
         {{ t('common.settings') }}
       </h1>
 
-      <n-scrollbar x-scrollable class="w-full">
+      <!-- 原生横向滚动并隐藏滚动条：n-scrollbar x-scrollable 的 thumb 会画在
+           容器底部，窄屏下压到下方分组标题高度，看起来像凭空一条横线 -->
+      <div class="w-full overflow-x-auto scrollbar-none">
         <div class="flex items-center pl-2 pb-2 whitespace-nowrap">
           <div
             v-for="section in navSections"
@@ -24,7 +26,7 @@
             {{ section.title }}
           </div>
         </div>
-      </n-scrollbar>
+      </div>
     </div>
 
     <!-- 内容区域 -->

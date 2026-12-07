@@ -176,3 +176,12 @@
     transform: translateX(100%);
   }
 }
+
+/* 隐藏滚动条（保留滚动能力）：用于设置页页签 pills 横向滚动 */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

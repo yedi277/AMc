@@ -346,35 +346,90 @@
               </div>
             </div>
 
-            <!-- 已缓存歌曲（桌面端）：磁盘缓存概览 -->
-            <div
-              v-if="downloadTab === 'cached'"
-              class="px-4 py-6 text-xs text-neutral-500 dark:text-neutral-400"
-            >
-              <template v-if="cachedStats.enabled">
-                <div class="flex items-center justify-between py-1.5">
-                  <span>{{ t('localMusic.cachedCount') }}</span>
-                  <span class="text-neutral-800 dark:text-neutral-200">
-                    {{ cachedStats.musicFiles }} {{ t('localMusic.cachedSongsUnit') }}
-                  </span>
+            <!-- 已缓存歌曲（桌面端）：磁盘缓存歌曲列表 -->
+            <div v-if="downloadTab === 'cached'" class="divide-y divide-neutral-100 dark:divide-white/5">
+              <p
+                v-if="!cachedStats.enabled"
+                class="px-4 py-8 text-center text-xs text-neutral-400"
+              >
+                {{ t('localMusic.cachedDisabled') }}
+              </p>
+              <p
+                v-else-if="cachedSongs.length === 0"
+                class="px-4 py-8 text-center text-xs text-neutral-400"
+              >
+                {{ t('localMusic.cachedEmpty') }}
+              </p>
+              <template v-else>
+                <div
+                  v-for="song in cachedSongs"
+                  :key="song.entry.key"
+                  class="group flex items-center gap-3 px-4 py-3"
+                >
+                <!-- 封面占位：点击播放 -->
+                <div
+                  class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center"
+                  @click="handlePlayCached(song.result)"
+                >
+                  <i class="ri-music-2-line text-lg text-neutral-400"></i>
                 </div>
-                <div class="flex items-center justify-between py-1.5">
-                  <span>{{ t('localMusic.cachedSize') }}</span>
-                  <span class="text-neutral-800 dark:text-neutral-200">
-                    {{ formatBytes(cachedStats.musicSizeBytes) }}
-                  </span>
+
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm truncate text-neutral-900 dark:text-white">
+                    {{ song.result.name }}
+                  </p>
+                  <p class="text-[11px] text-neutral-400 truncate">
+                    {{ song.result.ar[0].name }} · {{ formatBytes(song.entry.size) }}
+                  </p>
                 </div>
-                <div class="flex items-center justify-between py-1.5 gap-3">
-                  <span class="shrink-0">{{ t('localMusic.cachedDir') }}</span>
-                  <span class="truncate" :title="cachedStats.directory">
-                    {{ cachedStats.directory }}
-                  </span>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <!-- 收藏 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+                    :class="
+                      isCachedFavorite(song.result)
+                        ? 'text-red-500'
+                        : 'text-neutral-400 hover:text-red-500 hover:bg-red-500/10'
+                    "
+                    :title="t('localMusic.cachedFavorite')"
+                    @click="handleToggleFavoriteCached(song.result)"
+                  >
+                    <i class="iconfont icon-likefill text-sm"></i>
+                  </button>
+                  <!-- 加入播放列表 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.cachedAddToList')"
+                    @click="handleAddCachedToPlayList(song.result)"
+                  >
+                    <i class="ri-play-list-add-line text-base"></i>
+                  </button>
+                  <!-- 下载 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.cachedDownload')"
+                    @click="handleDownloadCached(song.result)"
+                  >
+                    <i class="ri-download-2-line text-sm"></i>
+                  </button>
+                  <!-- 播放 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-primary hover:text-white transition-colors"
+                    :title="t('localMusic.cachedPlay')"
+                    @click="handlePlayCached(song.result)"
+                  >
+                    <i class="ri-play-fill"></i>
+                  </button>
                 </div>
-                <p class="pt-3 leading-5">
-                  {{ t('localMusic.cachedHint') }}
-                </p>
+              </div>
+              <p
+                v-if="cachedStats.enabled && cachedSongs.length > 0"
+                class="px-4 py-3 text-[11px] text-neutral-400 leading-5"
+              >
+                {{ t('localMusic.cachedHint') }}
+              </p>
               </template>
-              <p v-else class="py-4 text-center">{{ t('localMusic.cachedDisabled') }}</p>
             </div>
 
             <!-- 已下载 -->
@@ -515,6 +570,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SongItem from '@/components/common/SongItem.vue';
+import { useDownload } from '@/hooks/useDownload';
 import { isCapacitorNative } from '@/services/offlineDownload';
 import { isElectron } from '@/utils';
 import {
@@ -530,7 +586,7 @@ import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
 import type { OfflineDownloadRecord, OfflineTask } from '@/services/offlineDownload';
 import type { SongResult } from '@/types/music';
-import { filterByKeyword, isUnderFolder, toSongResult } from '@/utils/localMusicUtils';
+import { cachedEntryToSongResult, filterByKeyword, isUnderFolder, toSongResult } from '@/utils/localMusicUtils';
 
 // ==================== Stores ====================
 const { t } = useI18n();
@@ -563,10 +619,11 @@ const cachedStats = ref({
   musicSizeBytes: 0
 });
 
-/** 切到已缓存页签并刷新统计 */
+/** 切到已缓存页签并刷新统计与列表 */
 const switchToCached = (): void => {
   downloadTab.value = 'cached';
   refreshCachedStats();
+  refreshCachedList();
 };
 
 const refreshCachedStats = async (): Promise<void> => {
@@ -581,6 +638,71 @@ const refreshCachedStats = async (): Promise<void> => {
     };
   } catch (error) {
     console.error('获取缓存统计失败:', error);
+  }
+};
+
+// ==================== 已缓存歌曲（桌面端：磁盘缓存歌曲列表） ====================
+interface CachedMusicEntry {
+  key: string;
+  songId: number;
+  source: string;
+  title: string;
+  artist: string;
+  size: number;
+  createdAt: number;
+  lastAccessAt: number;
+}
+
+const cachedList = ref<CachedMusicEntry[]>([]);
+
+/** 缓存条目 → 可播放 SongResult（按缓存键对应，便于模板同时取条目信息与结果） */
+const cachedSongs = computed(() =>
+  cachedList.value.map((entry) => ({ entry, result: cachedEntryToSongResult(entry) }))
+);
+
+const refreshCachedList = async (): Promise<void> => {
+  if (!isElectron || !window.electron?.ipcRenderer) return;
+  try {
+    cachedList.value = await window.electron.ipcRenderer.invoke('get-disk-cache-music-list');
+  } catch (error) {
+    console.error('获取缓存歌曲列表失败:', error);
+  }
+};
+
+const isCachedFavorite = (song: SongResult): boolean =>
+  playerStore.favoriteList.includes(Number(song.id));
+
+const handleToggleFavoriteCached = (song: SongResult): void => {
+  const id = Number(song.id);
+  if (playerStore.favoriteList.includes(id)) {
+    playerStore.removeFromFavorite(id);
+  } else {
+    playerStore.addToFavorite(id);
+  }
+};
+
+const handleAddCachedToPlayList = (song: SongResult): void => {
+  if (playerStore.playList.some((s) => String(s.id) === String(song.id))) {
+    message.warning(t('localMusic.cachedAlreadyInList'));
+    return;
+  }
+  playerStore.playList.push(song);
+  message.success(t('localMusic.cachedAddedToList'));
+};
+
+const handleDownloadCached = async (song: SongResult): Promise<void> => {
+  const { downloadMusic } = useDownload();
+  await downloadMusic(song);
+};
+
+const handlePlayCached = async (song: SongResult): Promise<void> => {
+  try {
+    await playerStore.setPlay(song);
+    playerStore.setPlayMusic(true);
+    playerStore.setIsPlay(true);
+  } catch (error) {
+    console.error('播放缓存歌曲失败:', error);
+    message.error(t('localMusic.cachedPlayFailed'));
   }
 };
 /** 折叠的文件夹分组（路径集合） */

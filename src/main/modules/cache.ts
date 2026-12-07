@@ -1056,6 +1056,34 @@ class DiskCacheManager {
       usage
     };
   }
+
+  /** 已缓存歌曲列表（本地音乐「已缓存歌曲」页签展示用），按最近播放排序 */
+  public async getCachedMusicList(): Promise<
+    {
+      key: string;
+      songId: number;
+      source: string;
+      title: string;
+      artist: string;
+      size: number;
+      createdAt: number;
+      lastAccessAt: number;
+    }[]
+  > {
+    await this.pruneMissingEntries();
+    return Object.values(this.getMusicEntries())
+      .map((entry) => ({
+        key: entry.key,
+        songId: entry.songId,
+        source: entry.source,
+        title: entry.title || '',
+        artist: entry.artist || '',
+        size: entry.size,
+        createdAt: entry.createdAt,
+        lastAccessAt: entry.lastAccessAt
+      }))
+      .sort((a, b) => b.lastAccessAt - a.lastAccessAt);
+  }
 }
 
 export const cacheManager = new DiskCacheManager();
@@ -1090,6 +1118,10 @@ export function initializeCacheManager(): void {
 
   ipcMain.handle('get-disk-cache-stats', async () => {
     return await cacheManager.getCacheStats();
+  });
+
+  ipcMain.handle('get-disk-cache-music-list', async () => {
+    return await cacheManager.getCachedMusicList();
   });
 
   ipcMain.handle('clear-disk-cache', async (_, scope: CacheScope = 'all') => {

@@ -128,17 +128,19 @@
         }
         window.onerror = function (msg, src, line, col) {
           var s = String(msg);
-          // 良性噪音过滤: ResizeObserver 循环限制 / 请求被取消(切页面、快速切换时的正常 abort)
+          // 良性噪音过滤: ResizeObserver 循环限制 / 请求被取消(切页面、快速切换时的正常 abort) / 网络瞬断(axios Network Error，业务层已有提示与回退)
           if (s.indexOf('ResizeObserver loop') !== -1) return true;
           if (/abort/i.test(s)) return true;
+          if (/network\s*error/i.test(s)) return true;
           show(s + ' @' + String(src).split('/').pop() + ':' + line + ':' + col);
         };
         window.addEventListener('unhandledrejection', function (ev) {
           var r = ev && ev.reason;
           var name = (r && r.name) || '';
           var msg = (r && (r.message || String(r))) || 'Promise异常';
-          // 良性噪音过滤: AbortError(请求被取消) / ResizeObserver 噪音
+          // 良性噪音过滤: AbortError(请求被取消) / ResizeObserver 噪音 / 网络瞬断(axios Network Error)
           if (name === 'AbortError' || /abort/i.test(msg) || /ResizeObserver loop/.test(msg)) return;
+          if (/network\s*error/i.test(msg)) return;
           show(msg);
         });
         // 供 Vue errorHandler 等业务代码手动调用

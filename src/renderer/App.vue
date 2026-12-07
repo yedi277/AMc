@@ -222,15 +222,17 @@ onMounted(async () => {
 
   audioService.releaseOperationLock();
 
-  // 启动后自动刷新本地音乐库：先用缓存立即出内容，再在后台增量扫描，
-  // 使新增/已删除的本地歌曲不必手动点刷新就能同步
+  // 启动时先用缓存立即出内容；只有缓存为空（首次使用）才后台自动扫描，
+  // 已有音乐信息时不自动重扫（用户要求：不要每次都扫描，需要时手动点刷新）
   if (isElectron) {
     const { useLocalMusicStore } = await import('@/store/modules/localMusic');
     const localMusicStore = useLocalMusicStore();
     await localMusicStore.loadFromCache();
-    localMusicStore.scanFolders().catch((error) => {
-      console.error('[App] 启动时自动扫描本地音乐失败:', error);
-    });
+    if (!localMusicStore.musicList.length) {
+      localMusicStore.scanFolders().catch((error) => {
+        console.error('[App] 启动时自动扫描本地音乐失败:', error);
+      });
+    }
 
     const { initWebdavAutoSync } = await import('@/services/webdavSync');
     initWebdavAutoSync();

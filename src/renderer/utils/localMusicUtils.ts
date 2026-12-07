@@ -268,3 +268,85 @@ export function removeStaleEntries(
 ): LocalMusicEntry[] {
   return entries.filter((entry) => existsMap[entry.filePath] === true);
 }
+
+/**
+ * 磁盘缓存歌曲条目（主进程 disk-cache musicEntries）→ SongResult
+ * 用于本地音乐「已缓存歌曲」页签的列表展示与播放。
+ * 播放走正常在线解析链路：URL 命中磁盘缓存时主进程自动返回 local:// 本地文件。
+ * 缓存条目没有封面信息，picUrl 留空 → SongItem 显示音乐 logo 占位。
+ */
+export function cachedEntryToSongResult(entry: {
+  songId: number;
+  title: string;
+  artist: string;
+}): SongResult {
+  const artistName = entry.artist || '未知歌手';
+  return {
+    id: entry.songId,
+    name: entry.title || `歌曲 ${entry.songId}`,
+    picUrl: '',
+    ar: [
+      {
+        name: artistName,
+        id: 0,
+        picId: 0,
+        img1v1Id: 0,
+        briefDesc: '',
+        picUrl: '',
+        img1v1Url: '',
+        albumSize: 0,
+        alias: [],
+        trans: '',
+        musicSize: 0,
+        topicPerson: 0
+      }
+    ],
+    al: {
+      name: '',
+      id: 0,
+      type: '',
+      size: 0,
+      picId: 0,
+      blurPicUrl: '',
+      companyId: 0,
+      pic: 0,
+      picUrl: '',
+      publishTime: 0,
+      description: '',
+      tags: '',
+      company: '',
+      briefDesc: '',
+      artist: {
+        name: artistName,
+        id: 0,
+        picId: 0,
+        img1v1Id: 0,
+        briefDesc: '',
+        picUrl: '',
+        img1v1Url: '',
+        albumSize: 0,
+        alias: [],
+        trans: '',
+        musicSize: 0,
+        topicPerson: 0
+      },
+      songs: [],
+      alias: [],
+      status: 0,
+      copyrightId: 0,
+      commentThreadId: '',
+      artists: [],
+      subType: '',
+      transName: null,
+      onSale: false,
+      mark: 0,
+      picId_str: ''
+    },
+    song: {
+      artists: [{ name: artistName }],
+      album: { name: '' }
+    },
+    source: 'netease' as const,
+    count: 0
+  };
+}

@@ -89,7 +89,10 @@
             :disabled="lanApiLoading"
             @update:value="saveAdapters"
           >
-            <div class="flex flex-col gap-2">
+            <div
+              class="flex flex-col gap-2 overflow-y-auto"
+              :class="adaptersExpanded ? 'max-h-[360px]' : 'max-h-[90px]'"
+            >
               <n-checkbox
                 v-for="opt in lanApi.adapters"
                 :key="opt.address"
@@ -105,13 +108,24 @@
                 未检测到可用网卡
               </span>
             </div>
+            <s-btn
+              v-if="lanApi.adapters.length > 3"
+              variant="ghost"
+              class="!px-2 !py-0.5 !text-xs mt-1"
+              @click="adaptersExpanded = !adaptersExpanded"
+            >
+              {{ adaptersExpanded ? '收起' : `更多（共 ${lanApi.adapters.length} 个网卡）` }}
+            </s-btn>
           </n-checkbox-group>
         </div>
 
         <!-- 监听地址 -->
         <div>
           <p class="text-sm font-medium mb-2">当前监听地址（设备访问这些地址即可调用接口）</p>
-          <div class="flex flex-col gap-1 text-xs leading-5">
+          <div
+            class="flex flex-col gap-1 text-xs leading-5 overflow-y-auto"
+            :class="addressesExpanded ? 'max-h-[240px]' : 'max-h-[64px]'"
+          >
             <span v-if="!lanApi.lanAddresses.length" class="text-neutral-500">
               未检测到可用地址
             </span>
@@ -119,6 +133,14 @@
               {{ addr }}
             </span>
           </div>
+          <s-btn
+            v-if="lanApi.lanAddresses.length > 3"
+            variant="ghost"
+            class="!px-2 !py-0.5 !text-xs mt-1"
+            @click="addressesExpanded = !addressesExpanded"
+          >
+            {{ addressesExpanded ? '收起' : `更多（共 ${lanApi.lanAddresses.length} 个地址）` }}
+          </s-btn>
         </div>
 
         <p class="text-xs text-neutral-400 leading-5">
@@ -231,10 +253,16 @@ const saveAdapters = (selected: Array<string | number>) => {
 /** 配置弹窗 */
 const showLanApiModal = ref(false);
 const portInput = ref<number | null>(null);
+// 网卡 / 监听地址列表折叠状态（超过 3 个折叠，右侧滚动条）
+const adaptersExpanded = ref(false);
+const addressesExpanded = ref(false);
 
-// 打开弹窗时用当前实际端口初始化输入框
 watch(showLanApiModal, (v) => {
-  if (v) portInput.value = lanApi.value.port || 30488;
+  if (v) {
+    portInput.value = lanApi.value.port || 30488;
+    adaptersExpanded.value = false;
+    addressesExpanded.value = false;
+  }
 });
 
 const savePort = () => {

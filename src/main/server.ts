@@ -122,7 +122,13 @@ async function startMusicApi(): Promise<string | null> {
   let port = settings?.musicApiPort || 30488;
   const maxRetries = 10;
 
-  // 检查端口是否可用，如果不可用则尝试下一个端口
+  // 刚 stop 的端口可能尚未释放（TIME_WAIT / close 回调延迟），原地等待最多 ~3 秒，
+  // 避免不必要的端口漂移；仍占用才递增换端口
+  for (let i = 0; i < 10; i++) {
+    if (await checkPortAvailable(port)) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  // 如果端口仍不可用，尝试下一个端口
   for (let i = 0; i < maxRetries; i++) {
     const isAvailable = await checkPortAvailable(port);
     if (isAvailable) {
@@ -141,11 +147,13 @@ async function startMusicApi(): Promise<string | null> {
 
   const hosts = resolveHosts();
   let lastError: string | null = null;
+  let startedCount = 0;
 
   for (const host of hosts) {
     const res = await serveOnce(host, port);
     if (res.server) {
       apiServers.push(res.server);
+      startedCount++;
       console.log(`MUSIC API STARTED on ${host}:${port}`);
       continue;
     }
@@ -156,6 +164,7 @@ async function startMusicApi(): Promise<string | null> {
       const fb = await serveOnce('0.0.0.0', port);
       if (fb.server) {
         apiServers.push(fb.server);
+        startedCount++;
         console.log(`MUSIC API fallback on 0.0.0.0:${port}`);
       } else {
         lastError = fb.error || lastError;
@@ -163,7 +172,9 @@ async function startMusicApi(): Promise<string | null> {
       }
     }
   }
-  return lastError;
+  // 关键：只要有一个监听成功就算成功（如 '::' 失败但 0.0.0.0 回退成功），
+  // 否则会出现「API 实际已在运行，界面却提示切换失败」的假报错
+  return startedCount > 0 ? null : lastError;
 }
 
 function stopAllApiServers(): Promise<void> {

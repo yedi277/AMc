@@ -21,6 +21,7 @@ type SetConfig = {
   authorUrl: string;
   musicApiPort: number;
   lanApiEnabled: boolean;
+  lanApiAdapters: string[];
   closeAction: 'ask' | 'minimize' | 'close';
   musicQuality: string;
   fontFamily: string;

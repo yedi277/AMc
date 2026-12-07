@@ -1,33 +1,6 @@
 <template>
   <setting-section v-if="isElectron" :title="t('settings.sections.system')">
     <setting-item
-      title="局域网 API"
-      description="开启后内置的网易云 API 服务监听所有网卡，同一局域网内的设备可直接访问；关闭时仅本机可用。切换即时生效，无需重启应用"
-    >
-      <n-switch :value="lanApi.lanApiEnabled" @update:value="toggleLanApi">
-        <template #checked>开</template>
-        <template #unchecked>关</template>
-      </n-switch>
-    </setting-item>
-
-    <setting-item
-      v-if="lanApi.lanApiEnabled"
-      title="局域网访问地址"
-      description="同一网络下的手机/电脑访问以下地址即可调用网易云接口。API 带登录态，只建议在可信网络开启，切勿暴露到公网"
-    >
-      <template #action>
-        <div class="flex flex-col gap-1 text-xs leading-5">
-          <span v-if="!lanApi.lanAddresses.length" class="text-neutral-500">
-            未检测到局域网网卡
-          </span>
-          <span v-for="addr in lanApi.lanAddresses" :key="addr" class="text-neutral-500 break-all">
-            {{ addr }}
-          </span>
-        </div>
-      </template>
-    </setting-item>
-
-    <setting-item
       :title="t('settings.system.diskCache')"
       :description="t('settings.system.diskCacheDesc')"
     >
@@ -466,35 +439,8 @@ const restartApp = () => {
   window.electron.ipcRenderer.send('restart');
 };
 
-// 局域网 API 开关（仅 Electron；主进程 music-api:get-info / set-lan）
-const lanApi = ref<{ lanApiEnabled: boolean; port: number; lanAddresses: string[] }>({
-  lanApiEnabled: false,
-  port: 0,
-  lanAddresses: []
-});
-
-const toggleLanApi = async (val: boolean) => {
-  try {
-    lanApi.value = await window.electron.ipcRenderer.invoke('music-api:set-lan', val);
-    message.success(val ? '局域网 API 已开启' : '已恢复仅本机访问');
-  } catch (error) {
-    console.error('切换局域网 API 失败:', error);
-    message.error('切换失败，请重启应用后重试');
-  }
-};
-
 onMounted(async () => {
   await loadDiskCacheConfig();
   await refreshDiskCacheStats();
-  if (isElectron && window.electron?.ipcRenderer) {
-    window.electron.ipcRenderer
-      .invoke('music-api:get-info')
-      .then((info: { lanApiEnabled: boolean; port: number; lanAddresses: string[] }) => {
-        lanApi.value = info;
-      })
-      .catch(() => {
-        // 主进程未就绪时忽略，开关仍可切换
-      });
-  }
 });
 </script>

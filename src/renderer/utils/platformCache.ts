@@ -239,8 +239,9 @@ export const getAudioCacheHitUrl = async (songId: number): Promise<string | null
   }
   // Web：Blob 缓存跟随磁盘缓存开关
   try {
-    const { isWebAudioCacheEnabled } = await import('./webCache');
-    if (!isWebAudioCacheEnabled()) return null;
+    if (typeof window === 'undefined' || typeof Blob === 'undefined') return null;
+    const { getWebCacheRuntimeConfig } = await import('./webCache');
+    if (!getWebCacheRuntimeConfig().enabled) return null;
     const { getAudioCachePlayableUrl } = await import('@/services/webAudioCache');
     return (await getAudioCachePlayableUrl(songId)) || null;
   } catch {

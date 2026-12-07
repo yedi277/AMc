@@ -46,12 +46,6 @@ const warnIfNoSourceConfigured = (): void => {
 
 // 三端缓存读写入口统一收敛到 platformCache（Electron 磁盘 / 安卓缓存歌曲 / Web Blob）
 
-type DiskCacheResolveResult = {
-  url?: string;
-  cached?: boolean;
-  queued?: boolean;
-};
-
 const getSongArtistText = (songData: SongResult): string => {
   if (songData?.ar?.length) {
     return songData.ar.map((artist) => artist.name).join(' / ');
@@ -87,15 +81,6 @@ export const getSongUrl = async (
 
   try {
     ensureRequestValid();
-
-    // Web 端音频缓存命中：本地 Blob 直接播放（离线可播、省流量）
-    if (!isDownloaded && isWebAudioCacheEnabled()) {
-      const blobUrl = await getAudioCachePlayableUrl(numericId);
-      if (blobUrl) {
-        console.log(`[getSongUrl] 音频缓存命中(本地Blob): ${songData.name}(${numericId})`);
-        return blobUrl;
-      }
-    }
 
     if (songData.playMusicUrl) {
       if (isDownloaded) return songData.playMusicUrl;

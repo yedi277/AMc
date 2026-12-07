@@ -14,6 +14,7 @@ export default {
   show: 'Show',
   hide: 'Hide',
   confirm: 'Confirm',
+  stop: 'Stop',
   cancel: 'Cancel',
   clear: 'Clear',
   configure: 'Configure',

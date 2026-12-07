@@ -14,6 +14,7 @@ export default {
   show: '显示',
   hide: '隐藏',
   confirm: '确认',
+  stop: '停止',
   cancel: '取消',
   clear: '清空',
   configure: '配置',

@@ -10,6 +10,19 @@
       </n-switch>
     </setting-item>
 
+    <!-- 随机推荐缓存（仅安卓 App 内） -->
+    <setting-item
+      v-if="isCapacitorNative"
+      :title="t('settings.system.recommendCache')"
+      :description="t('settings.system.recommendCacheDesc')"
+    >
+      <template #action>
+        <s-btn :disabled="!diskCacheEnabled || cacheTask.running" @click="openRecommendModal">
+          <i class="ri-shuffle-line mr-1" />{{ t('settings.system.recommendCacheBtn') }}
+        </s-btn>
+      </template>
+    </setting-item>
+
     <setting-item
       :title="t('settings.system.cacheDirectory')"
       :description="cacheDirectoryText"
@@ -38,7 +51,7 @@
           :max="102400"
           :step="256"
           suffix="MB"
-          width="w-[160px] max-md:w-32"
+          width="w-[220px] max-md:w-48"
         />
       </template>
     </setting-item>
@@ -113,16 +126,81 @@
     </setting-item>
 
     <clear-cache-settings v-model:show="showClearCacheModal" @confirm="clearCache" />
+
+    <!-- 随机推荐缓存弹窗：选风格 + 数量 -->
+    <n-modal
+      v-model:show="recommendModalVisible"
+      preset="card"
+      :title="t('settings.system.recommendCache')"
+      class="w-[22rem] max-w-[92vw]"
+      :mask-closable="!cacheTask.running"
+      :closable="!cacheTask.running"
+    >
+      <div class="space-y-4">
+        <template v-if="!cacheTask.running">
+          <div>
+            <p class="text-sm font-medium mb-1.5">{{ t('settings.system.recommendStyle') }}</p>
+            <s-select
+              v-model="selectedStyle"
+              :options="styleOptions"
+              width="w-full"
+              :placeholder="t('settings.system.recommendSelectStyle')"
+            />
+          </div>
+          <div>
+            <p class="text-sm font-medium mb-1.5">{{ t('settings.system.recommendCount') }}</p>
+            <s-select v-model="selectedCount" :options="countOptions" width="w-full" />
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="space-y-2">
+            <p class="text-sm">
+              {{ t('settings.system.recommendProgress', { done: cacheTask.done + 1, total: cacheTask.total }) }}
+            </p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 truncate">
+              {{ cacheTask.currentName }}
+            </p>
+            <n-progress type="line" :percentage="cachePercent" :show-indicator="false" />
+            <p class="text-xs text-neutral-400">
+              {{ t('settings.system.recommendSuccess', { success: cacheTask.success }) }}<template v-if="cacheTask.failed > 0">
+                · {{ t('settings.system.recommendFailed', { failed: cacheTask.failed }) }}</template
+              >
+            </p>
+          </div>
+        </template>
+
+        <div class="flex justify-end gap-2">
+          <s-btn
+            v-if="!cacheTask.running"
+            variant="danger"
+            @click="recommendModalVisible = false"
+          >
+            {{ t('common.cancel') }}
+          </s-btn>
+          <s-btn v-if="!cacheTask.running" :disabled="!selectedStyle" @click="startRecommendCache">
+            {{ t('settings.system.recommendStart') }}
+          </s-btn>
+          <s-btn v-else variant="danger" @click="cancelRecommendCache">{{ t('common.stop') }}</s-btn>
+        </div>
+      </div>
+    </n-modal>
   </setting-section>
 </template>
 
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core';
-import { computed, inject, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ClearCacheSettings from '@/components/settings/ClearCacheSettings.vue';
+import { useDownloadStore } from '@/store/modules/download';
 import { isCapacitorNative } from '@/services/offlineDownload';
+import {
+  fetchRandomSongsByStyle,
+  fetchStyleOptions,
+  RECOMMEND_STYLE_FALLBACK
+} from '@/services/recommendCache';
 import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
 import { clearAppCache } from '@/utils/clearAppCache';
@@ -200,6 +278,104 @@ const cleanupPolicyOptions = computed(() => [
 const diskCacheUsagePercent = computed(() =>
   Math.min(100, Math.max(0, Math.round((diskCacheStats.value.usage || 0) * 100)))
 );
+
+/** 磁盘缓存开关（关闭时禁用随机推荐缓存入口） */
+const diskCacheEnabled = computed(() => setData.value.enableDiskCache !== false);
+
+// ==================== 随机推荐缓存（安卓/Web） ====================
+const downloadStore = useDownloadStore();
+
+const recommendModalVisible = ref(false);
+const styleOptions = ref<Array<{ label: string; value: string }>>(
+  RECOMMEND_STYLE_FALLBACK.map((s) => ({ label: s, value: s }))
+);
+const selectedStyle = ref('');
+const countOptions = [5, 10, 20, 30, 50].map((n) => ({ label: `${n} 首`, value: n }));
+const selectedCount = ref(10);
+
+/** 缓存任务运行状态（弹窗内展示进度；停止标志用 cancelFlag） */
+const cacheTask = reactive({
+  running: false,
+  total: 0,
+  done: 0,
+  success: 0,
+  failed: 0,
+  currentName: ''
+});
+let cancelFlag = false;
+
+const cachePercent = computed(() =>
+  cacheTask.total === 0 ? 0 : Math.round((cacheTask.done / cacheTask.total) * 100)
+);
+
+const openRecommendModal = async () => {
+  recommendModalVisible.value = true;
+  // 懒加载风格选项（首次打开拉取歌单分类）
+  if (styleOptions.value.length === RECOMMEND_STYLE_FALLBACK.length) {
+    const names = await fetchStyleOptions();
+    styleOptions.value = names.map((s) => ({ label: s, value: s }));
+  }
+};
+
+const startRecommendCache = async () => {
+  if (!selectedStyle.value || cacheTask.running) return;
+  cancelFlag = false;
+  cacheTask.running = true;
+  cacheTask.total = selectedCount.value;
+  cacheTask.done = 0;
+  cacheTask.success = 0;
+  cacheTask.failed = 0;
+  cacheTask.currentName = t('settings.system.recommendPicking');
+  try {
+    const songs = await fetchRandomSongsByStyle(selectedStyle.value, selectedCount.value);
+    if (songs.length === 0) {
+      message.error(t('settings.system.recommendNoSongs'));
+      return;
+    }
+    cacheTask.total = songs.length;
+    for (const song of songs) {
+      if (cancelFlag) break;
+      cacheTask.currentName = `${song.name || t('settings.system.recommendUnknown')} - ${
+        song.ar?.map((a: { name: string }) => a.name).join('/') || ''
+      }`;
+      try {
+        const ok = await downloadStore.offlineDownload(song, { asCache: true });
+        if (ok) cacheTask.success++;
+        else cacheTask.failed++;
+      } catch (error) {
+        console.warn('[推荐缓存] 单曲缓存失败:', song.name, error);
+        cacheTask.failed++;
+      }
+      cacheTask.done++;
+    }
+    if (cancelFlag) {
+      message.info(t('settings.system.recommendStopped', { success: cacheTask.success }));
+    } else if (cacheTask.failed === 0) {
+      message.success(t('settings.system.recommendDone', { success: cacheTask.success }));
+    } else {
+      message.warning(
+        t('settings.system.recommendDoneWithFail', {
+          success: cacheTask.success,
+          failed: cacheTask.failed
+        })
+      );
+    }
+    recommendModalVisible.value = false;
+  } catch (error) {
+    console.error('[推荐缓存] 任务失败:', error);
+    message.error(t('settings.system.recommendError'));
+  } finally {
+    cacheTask.running = false;
+  }
+};
+
+const cancelRecommendCache = () => {
+  cancelFlag = true;
+};
+
+onUnmounted(() => {
+  cancelFlag = true;
+});
 
 const formatBytes = (bytes: number) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';

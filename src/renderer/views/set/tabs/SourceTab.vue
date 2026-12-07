@@ -47,11 +47,11 @@
             </s-btn>
           </div>
 
-          <!-- 自定义线路: 只写不读, 不回显不显示示例 -->
+          <!-- 自定义线路: 只写不读, 输入框恒为空可直接输入; 手工自定义线路生效时以虚影显示当前地址 -->
           <div v-if="apiLineType === 'custom'" class="mt-2">
             <n-input
               v-model:value="phpUrlInput"
-              placeholder="输入自定义线路地址"
+              :placeholder="customPlaceholder"
               clearable
               @keyup.enter="saveApiLine"
             />
@@ -139,7 +139,7 @@ const setData = inject(SETTINGS_DATA_KEY)!;
 
 declare const __ADDR_ECHO__: boolean;
 
-// 专用版(addrEcho): 音源内联展开 + API 地址可读; 正常版: 弹窗 + 地址只写不读
+// 专用版(addrEcho): 音源内联展开; 正常版: 弹窗; 两版自定义线路输入框均为空值+虚影显示当前手工地址
 const addrEcho = typeof __ADDR_ECHO__ !== 'undefined' ? __ADDR_ECHO__ : false;
 const showMusicSourcesModal = ref(false);
 
@@ -151,7 +151,12 @@ const BACKUP_API_BASE = import.meta.env.VITE_API as string;
 let initialKind: ApiLineKind = getApiLineKind();
 const apiLineType = ref<'default' | 'backup' | 'custom'>(initialKind);
 const apiLineKind = ref<ApiLineKind>(initialKind);
-const phpUrlInput = ref(addrEcho ? getCustomApiBase() : '');
+// 输入框值恒为空(点击直接输入); 虚影仅当当前生效线路是手工自定义时显示该地址
+const phpUrlInput = ref('');
+
+const customPlaceholder = computed(() =>
+  apiLineKind.value === 'custom' ? getCustomApiBase() || '输入自定义线路地址' : '输入自定义线路地址'
+);
 
 const apiLineButtons = [
   { label: '默认网络线路', value: 'default' as const },
@@ -194,8 +199,7 @@ const saveApiLine = () => {
   setCustomApiBase(url, 'custom');
   addCustomApiHistory(url);
   apiHistory.value = getCustomApiHistory();
-  if (addrEcho) phpUrlInput.value = url;
-  else phpUrlInput.value = '';
+  phpUrlInput.value = '';
   apiLineKind.value = 'custom';
   window.$message?.success('自定义线路已保存，已立即生效');
 };

@@ -23,6 +23,8 @@ const CUSTOM_API_KEY = 'custom-api-base';
 // 线路类型标记: backup=备用(Cloudflare) / custom=其他自定义地址
 // (旧 php 标记读取时视为默认: 网络线路已成为默认线路)
 const CUSTOM_KIND_KEY = 'custom-api-kind';
+// 手动输入过的线路历史记录(最近优先, 最多保留 8 条), 设置页可点击选择
+const CUSTOM_HISTORY_KEY = 'custom-api-history';
 
 export type CustomApiKind = 'backup' | 'custom';
 export type ApiLineKind = 'default' | CustomApiKind;
@@ -35,6 +37,45 @@ export const getCustomApiBase = (): string => {
     // localStorage 不可用时忽略
   }
   return '';
+};
+
+/** 线路输入历史（最近优先） */
+export const getCustomApiHistory = (): string[] => {
+  try {
+    const raw = localStorage.getItem(CUSTOM_HISTORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr)
+      ? arr.filter((x) => typeof x === 'string' && /^https?:\/\//i.test(x))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+/** 记录一条线路输入历史（去重、最近优先、最多 8 条） */
+export const addCustomApiHistory = (url: string): void => {
+  const v = (url || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(v)) return;
+  const list = getCustomApiHistory().filter((x) => x !== v);
+  list.unshift(v);
+  try {
+    localStorage.setItem(CUSTOM_HISTORY_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch {
+    // 忽略
+  }
+};
+
+/** 删除一条线路输入历史 */
+export const removeCustomApiHistory = (url: string): void => {
+  const v = (url || '').trim().replace(/\/+$/, '');
+  try {
+    localStorage.setItem(
+      CUSTOM_HISTORY_KEY,
+      JSON.stringify(getCustomApiHistory().filter((x) => x !== v))
+    );
+  } catch {
+    // 忽略
+  }
 };
 
 export const setCustomApiBase = (url: string, kind: CustomApiKind = 'custom'): void => {
@@ -192,6 +233,21 @@ request.interceptors.response.use(
       userStore.handleLogout();
       console.log('301 状态码：登录态已失效，已清除登录信息，不再重试');
       return Promise.reject(error);
+    }
+
+    // 默认网络线路连不上（Network Error）：自动降级到备用(Cloudflare)线路，
+    // 拦截器重试时 getApiBase() 会拿到降级后的地址，本次重试即生效
+    if (
+      !window.electron &&
+      config.baseURL &&
+      config.baseURL.startsWith(NETWORK_API_BASE) &&
+      /network error/i.test(String(error.message || ''))
+    ) {
+      if (detectedApiBase !== BACKUP_API_BASE) {
+        console.warn('默认网络线路不可达，自动降级到备用(Cloudflare)线路');
+        detectedApiBase = BACKUP_API_BASE;
+        apiDetectPromise = null;
+      }
     }
 
     // 检查是否还可以重试

@@ -71,11 +71,12 @@ function listAdapters(): { name: string; address: string; family: 'IPv4' | 'IPv6
   return result;
 }
 
-/** 解析本次应监听的地址列表（勾选网卡 = 启用；未勾选 = 仅本机） */
+/** 解析本次应监听的地址列表（勾选网卡 = 局域网启用；127.0.0.1 始终监听，本机不受影响） */
 function resolveHosts(): string[] {
   const selected = getSelectedAdapters();
   if (!isLanApiEnabled() || !selected.length) return ['127.0.0.1'];
-  return selected;
+  // 桌面端渲染进程固定请求 127.0.0.1，勾选网卡后必须保留回环监听
+  return [...new Set([...selected, '127.0.0.1'])];
 }
 
 /**
@@ -199,10 +200,13 @@ async function getMusicApiInfo(): Promise<{
   const port = settings?.musicApiPort || 30488;
   const adapters = listAdapters();
   const selected = getSelectedAdapters();
-  // 勾选网卡 = 启用；监听地址始终给出完整可访问 URL（IPv6 地址加方括号）
+  // 勾选网卡 = 局域网启用；监听地址始终给出完整可访问 URL（IPv6 地址加方括号）
   const lanEnabled = isLanApiEnabled() && selected.length > 0;
   const lanAddresses = lanEnabled
-    ? selected.map((addr) => `http://${addr.includes(':') ? `[${addr}]` : addr}:${port}`)
+    ? [
+        ...selected.map((addr) => `http://${addr.includes(':') ? `[${addr}]` : addr}:${port}`),
+        `http://127.0.0.1:${port}`
+      ]
     : [`http://127.0.0.1:${port}`];
   return {
     lanApiEnabled: lanEnabled,

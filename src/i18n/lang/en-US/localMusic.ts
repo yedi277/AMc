@@ -40,6 +40,8 @@ export default {
   cachedAddedToList: 'Added to playlist',
   cachedAlreadyInList: 'Song is already in the playlist',
   cachedPlayFailed: 'Playback failed. The cached song may no longer be available',
+  cachedDownloadDone: 'Copied to the system Downloads folder',
+  cachedDownloadFailed: 'Copy failed',
   noDownloading: 'No active download tasks',
   noDownloaded: 'No downloaded songs yet',
   taskQueued: 'Queued…',

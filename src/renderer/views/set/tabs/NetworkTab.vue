@@ -38,7 +38,7 @@
 
     <setting-item
       title="局域网 API"
-      description="勾选网卡即启用：同一局域网内的设备访问所选地址即可调用接口；全部不勾选 = 不启用，仅本机可用。网卡 / IP / 端口在「配置」里调整"
+      description="勾选网卡即启用：本机始终可用，同一局域网内的设备访问所选地址即可调用接口；全部不勾选 = 不启用，仅本机可用。网卡 / IP / 端口在「配置」里调整"
     >
       <template #action>
         <div class="flex items-center gap-2">
@@ -64,19 +64,16 @@
       <div class="flex flex-col gap-4">
         <!-- 端口 -->
         <div>
-          <p class="text-sm font-medium mb-2">音乐 API 端口（1024 ~ 65535，保存后立即生效）</p>
-          <div class="flex items-center gap-2">
-            <n-input-number
-              v-model:value="portInput"
-              :min="1024"
-              :max="65535"
-              :show-button="false"
-              class="w-40"
-              placeholder="30488"
-              :disabled="lanApiLoading"
-            />
-            <s-btn :loading="lanApiLoading" @click="savePort">应用端口</s-btn>
-          </div>
+          <p class="text-sm font-medium mb-2">音乐 API 端口（1024 ~ 65535）</p>
+          <n-input-number
+            v-model:value="draftPort"
+            :min="1024"
+            :max="65535"
+            :show-button="false"
+            class="w-40"
+            placeholder="30488"
+            :disabled="lanApiLoading"
+          />
         </div>
 
         <!-- 网卡选择 -->
@@ -84,11 +81,7 @@
           <p class="text-sm font-medium mb-2">
             监听网卡（勾选 = 启用并只监听所选网卡；全部不勾选 = 不启用，仅本机可用）
           </p>
-          <n-checkbox-group
-            :value="lanApi.selectedAdapters"
-            :disabled="lanApiLoading"
-            @update:value="saveAdapters"
-          >
+          <n-checkbox-group v-model:value="draftAdapters" :disabled="lanApiLoading">
             <div
               class="flex flex-col gap-2 overflow-y-auto"
               :class="adaptersExpanded ? 'max-h-[360px]' : 'max-h-[90px]'"
@@ -119,7 +112,7 @@
           </n-checkbox-group>
         </div>
 
-        <!-- 监听地址 -->
+        <!-- 当前监听地址（实时状态，主进程读取） -->
         <div>
           <p class="text-sm font-medium mb-2">当前监听地址（设备访问这些地址即可调用接口）</p>
           <div
@@ -141,11 +134,22 @@
           >
             {{ addressesExpanded ? '收起' : `更多（共 ${lanApi.lanAddresses.length} 个地址）` }}
           </s-btn>
+          <p class="text-[11px] text-neutral-400 mt-1">
+            以上为当前实际生效状态；修改端口 / 网卡后需点击「保存」应用
+          </p>
         </div>
 
         <p class="text-xs text-neutral-400 leading-5">
           安全提示：API 带网易云登录态，开启局域网等于共享账号接口给同一网络内的设备。只建议在可信网络开启，切勿暴露到公网。
         </p>
+
+        <!-- 保存 / 取消 -->
+        <div class="flex items-center justify-end gap-2">
+          <s-btn :disabled="lanApiLoading" @click="showLanApiModal = false">取消</s-btn>
+          <s-btn variant="primary" :loading="lanApiLoading" @click="saveLanApiConfig">
+            保存
+          </s-btn>
+        </div>
       </div>
     </n-modal>
 
@@ -194,6 +198,8 @@ interface MusicApiInfo {
   lanAddresses: string[];
   adapters: { name: string; address: string; family: 'IPv4' | 'IPv6' }[];
   selectedAdapters: string[];
+  /** 主进程返回的真实错误（切换失败原因），无错误时不存在 */
+  error?: string;
 }
 const lanApi = ref<MusicApiInfo>({
   lanApiEnabled: false,
@@ -205,9 +211,9 @@ const lanApi = ref<MusicApiInfo>({
 const lanApiLoading = ref(false);
 const showRemoteControlModal = ref(false);
 
-const refreshLanApi = () => {
-  if (!isElectron || !window.electron?.ipcRenderer) return;
-  window.electron.ipcRenderer
+const refreshLanApi = (): Promise<void> => {
+  if (!isElectron || !window.electron?.ipcRenderer) return Promise.resolve();
+  return window.electron.ipcRenderer
     .invoke('music-api:get-info')
     .then((info: MusicApiInfo) => {
       lanApi.value = info;
@@ -240,48 +246,45 @@ const applyLanApi = async (payload: { enabled: boolean; adapters?: string[]; por
 
 const toggleLanApi = (val: boolean) => {
   if (val && !lanApi.value.selectedAdapters.length) {
-    message.warning('请先在「配置」中勾选要监听的网卡，勾选后即启用');
+    message.warning('请先在「配置」中勾选要监听的网卡，保存后即启用');
     return;
   }
   applyLanApi({ enabled: val, adapters: lanApi.value.selectedAdapters });
 };
 
-const saveAdapters = (selected: Array<string | number>) => {
-  const list = selected.map(String);
-  // 勾选网卡 = 启用；全部取消勾选 = 不启用（仅本机）
-  applyLanApi({ enabled: list.length > 0, adapters: list });
-};
-
-/** 配置弹窗 */
+/** 配置弹窗：编辑草稿，点「保存」才应用到主进程；状态一律以 music-api:get-info 返回为准 */
 const showLanApiModal = ref(false);
-const portInput = ref<number | null>(null);
+const draftPort = ref<number | null>(null);
+const draftAdapters = ref<string[]>([]);
 // 网卡 / 监听地址列表折叠状态（超过 3 个折叠，右侧滚动条）
 const adaptersExpanded = ref(false);
 const addressesExpanded = ref(false);
 
 watch(showLanApiModal, (v) => {
   if (v) {
-    portInput.value = lanApi.value.port || 30488;
     adaptersExpanded.value = false;
     addressesExpanded.value = false;
+    // 打开时重新读取主进程实际状态，再用当前值初始化草稿
+    void refreshLanApi().then(() => {
+      draftPort.value = lanApi.value.port || 30488;
+      draftAdapters.value = [...lanApi.value.selectedAdapters];
+    });
   }
 });
 
-const savePort = () => {
-  const port = Number(portInput.value);
+const saveLanApiConfig = async (): Promise<void> => {
+  const port = Number(draftPort.value);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) {
     message.error('端口需为 1024 ~ 65535 的整数');
     return;
   }
-  if (port === lanApi.value.port) {
-    message.info('端口未变化');
-    return;
+  // 勾选网卡 = 启用；全部取消勾选 = 不启用（仅本机）
+  const enabled = draftAdapters.value.length > 0;
+  await applyLanApi({ enabled, adapters: [...draftAdapters.value], port });
+  // 应用后回读确认状态（applyLanApi 已把 get-info 结果写入 lanApi）
+  if (!lanApi.value.error) {
+    showLanApiModal.value = false;
   }
-  applyLanApi({
-    enabled: lanApi.value.lanApiEnabled,
-    adapters: lanApi.value.selectedAdapters,
-    port
-  });
 };
 
 onMounted(refreshLanApi);

@@ -55,6 +55,28 @@
               clearable
               @keyup.enter="saveApiLine"
             />
+            <!-- 历史记录: 手动输入过的线路, 点击即选用 -->
+            <div v-if="apiHistory.length" class="mt-2">
+              <p class="text-xs text-gray-400 mb-1.5">历史记录（点击选择）</p>
+              <div class="flex flex-col gap-1.5 items-start">
+                <div
+                  v-for="h in apiHistory"
+                  :key="h"
+                  class="inline-flex items-center gap-1 group/history max-w-full"
+                >
+                  <s-btn variant="ghost" class="!px-2 !py-0.5 !text-xs max-w-[300px]" @click="applyHistoryLine(h)">
+                    <span class="truncate block">{{ h }}</span>
+                  </s-btn>
+                  <button
+                    class="w-5 h-5 rounded-full flex items-center justify-center text-neutral-300 hover:text-red-500 shrink-0"
+                    title="删除该记录"
+                    @click="removeHistoryLine(h)"
+                  >
+                    <i class="ri-close-line text-xs"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="flex items-center gap-2 mt-2 flex-wrap">
@@ -96,8 +118,11 @@ import MusicSourceSettings from '@/components/settings/MusicSourceSettings.vue';
 import { type Platform } from '@/types/music';
 import { isElectron } from '@/utils';
 import {
+  addCustomApiHistory,
   getApiLineKind,
   getCustomApiBase,
+  getCustomApiHistory,
+  removeCustomApiHistory,
   setCustomApiBase,
   type ApiLineKind
 } from '@/utils/request';
@@ -167,10 +192,28 @@ const saveApiLine = () => {
     return;
   }
   setCustomApiBase(url, 'custom');
+  addCustomApiHistory(url);
+  apiHistory.value = getCustomApiHistory();
   if (addrEcho) phpUrlInput.value = url;
   else phpUrlInput.value = '';
   apiLineKind.value = 'custom';
-  window.$message?.success('自定义线路已保存，重新进入页面生效');
+  window.$message?.success('自定义线路已保存，已立即生效');
+};
+
+/** 线路输入历史（最近优先）；点击即选用该地址 */
+const apiHistory = ref<string[]>(getCustomApiHistory());
+
+const applyHistoryLine = (url: string): void => {
+  phpUrlInput.value = url;
+  setCustomApiBase(url, 'custom');
+  apiLineType.value = 'custom';
+  apiLineKind.value = 'custom';
+  window.$message?.success(`已选用：${url}`);
+};
+
+const removeHistoryLine = (url: string): void => {
+  removeCustomApiHistory(url);
+  apiHistory.value = getCustomApiHistory();
 };
 
 const resetApiBase = () => {

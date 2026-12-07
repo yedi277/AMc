@@ -405,11 +405,11 @@
                   >
                     <i class="ri-play-list-add-line text-base"></i>
                   </button>
-                  <!-- 下载 -->
+                  <!-- 下载（从缓存复制到系统下载文件夹） -->
                   <button
                     class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
                     :title="t('localMusic.cachedDownload')"
-                    @click="handleDownloadCached(song.result)"
+                    @click="handleDownloadCached(song.entry)"
                   >
                     <i class="ri-download-2-line text-sm"></i>
                   </button>
@@ -570,7 +570,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SongItem from '@/components/common/SongItem.vue';
-import { useDownload } from '@/hooks/useDownload';
 import { isCapacitorNative } from '@/services/offlineDownload';
 import { isElectron } from '@/utils';
 import {
@@ -651,6 +650,7 @@ interface CachedMusicEntry {
   size: number;
   createdAt: number;
   lastAccessAt: number;
+  filePath: string;
 }
 
 const cachedList = ref<CachedMusicEntry[]>([]);
@@ -690,9 +690,23 @@ const handleAddCachedToPlayList = (song: SongResult): void => {
   message.success(t('localMusic.cachedAddedToList'));
 };
 
-const handleDownloadCached = async (song: SongResult): Promise<void> => {
-  const { downloadMusic } = useDownload();
-  await downloadMusic(song);
+/** 下载缓存歌曲：直接把缓存文件复制到系统下载文件夹（不走在线下载） */
+const handleDownloadCached = async (entry: CachedMusicEntry): Promise<void> => {
+  if (!isElectron || !window.electron?.ipcRenderer) return;
+  try {
+    const result = await window.electron.ipcRenderer.invoke(
+      'copy-cached-music-file',
+      entry.key
+    );
+    if (result?.success) {
+      message.success(`${t('localMusic.cachedDownloadDone')}`);
+    } else {
+      message.error(`${t('localMusic.cachedDownloadFailed')}${result?.error ? `：${result.error}` : ''}`);
+    }
+  } catch (error) {
+    console.error('复制缓存歌曲失败:', error);
+    message.error(t('localMusic.cachedDownloadFailed'));
+  }
 };
 
 const handlePlayCached = async (song: SongResult): Promise<void> => {

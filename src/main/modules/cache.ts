@@ -1068,6 +1068,7 @@ class DiskCacheManager {
       size: number;
       createdAt: number;
       lastAccessAt: number;
+      filePath: string;
     }[]
   > {
     await this.pruneMissingEntries();
@@ -1080,9 +1081,48 @@ class DiskCacheManager {
         artist: entry.artist || '',
         size: entry.size,
         createdAt: entry.createdAt,
-        lastAccessAt: entry.lastAccessAt
+        lastAccessAt: entry.lastAccessAt,
+        filePath: entry.filePath
       }))
       .sort((a, b) => b.lastAccessAt - a.lastAccessAt);
+  }
+
+  /**
+   * 把缓存的歌曲文件复制到系统「下载」文件夹（下载按钮行为：从缓存复制）
+   * 文件名用「歌手 - 标题.扩展名」，重名自动追加序号
+   */
+  public async copyCachedMusicToDownloads(key: string): Promise<{
+    success: boolean;
+    path?: string;
+    error?: string;
+  }> {
+    try {
+      const entry = this.getMusicEntries()[key];
+      if (!entry) return { success: false, error: '缓存记录不存在' };
+      if (!fs.existsSync(entry.filePath)) return { success: false, error: '缓存文件已不存在' };
+
+      const downloadsDir = app.getPath('downloads');
+      const ext = path.extname(entry.filePath) || '.mp3';
+      const baseName =
+        entry.title || entry.artist
+          ? `${entry.artist || '未知歌手'} - ${entry.title || `歌曲${entry.songId}`}`
+          : path.basename(entry.filePath, ext);
+      // 文件名里的非法字符替换掉
+      const safeBase = baseName.replace(/[\\/:*?"<>|]/g, '_').trim() || `song_${entry.songId}`;
+
+      let target = path.join(downloadsDir, `${safeBase}${ext}`);
+      let index = 1;
+      while (fs.existsSync(target)) {
+        target = path.join(downloadsDir, `${safeBase}(${index})${ext}`);
+        index++;
+      }
+
+      await fs.promises.copyFile(entry.filePath, target);
+      return { success: true, path: target };
+    } catch (error) {
+      console.error('复制缓存歌曲失败:', error);
+      return { success: false, error: (error as Error)?.message || '复制失败' };
+    }
   }
 }
 
@@ -1122,6 +1162,10 @@ export function initializeCacheManager(): void {
 
   ipcMain.handle('get-disk-cache-music-list', async () => {
     return await cacheManager.getCachedMusicList();
+  });
+
+  ipcMain.handle('copy-cached-music-file', async (_, key: string) => {
+    return await cacheManager.copyCachedMusicToDownloads(String(key || ''));
   });
 
   ipcMain.handle('clear-disk-cache', async (_, scope: CacheScope = 'all') => {

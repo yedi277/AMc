@@ -40,6 +40,8 @@ export default {
   cachedAddedToList: '已加入播放列表',
   cachedAlreadyInList: '歌曲已在播放列表中',
   cachedPlayFailed: '播放失败，歌曲缓存可能已失效',
+  cachedDownloadDone: '已复制到系统下载文件夹',
+  cachedDownloadFailed: '复制失败',
   noDownloading: '没有进行中的下载任务',
   noDownloaded: '暂无已下载歌曲',
   taskQueued: '排队中…',

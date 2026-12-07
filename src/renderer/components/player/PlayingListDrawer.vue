@@ -21,6 +21,14 @@
     <div class="playlist-panel-header">
       <div class="title">{{ t('player.playBar.playList') }}</div>
       <div class="header-actions">
+        <n-tooltip v-if="playList.length > 0" trigger="hover">
+          <template #trigger>
+            <div class="action-btn" @click="scrollToCurrentSong">
+              <i class="iconfont ri-focus-3-line"></i>
+            </div>
+          </template>
+          {{ t('comp.musicList.locateCurrent') }}
+        </n-tooltip>
         <n-tooltip trigger="hover">
           <template #trigger>
             <div class="action-btn" @click="handleClearPlaylist">

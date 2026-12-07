@@ -6,6 +6,10 @@ import { getMusicLrc } from '@/api/music';
 import { useMusicSourceRegistry } from '@/services/musicSource/registry';
 import { resolveSong } from '@/services/musicSource/resolver';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
+import {
+  cacheAudioFromUrl,
+  getAudioCachePlayableUrl
+} from '@/services/webAudioCache';
 import { useSettingsStore } from '@/store';
 import type { ILyric, ILyricText, IWordData, SongResult } from '@/types/music';
 import { isElectron } from '@/utils';
@@ -36,6 +40,18 @@ const warnIfNoSourceConfigured = (): void => {
   } catch {
     // store 未就绪等场景不打扰播放链路
   }
+};
+
+// Web 端音频 Blob 缓存仅用于纯 Web 部署（Electron 有磁盘缓存、Capacitor 有原生缓存歌曲）
+const isWebAudioCacheEnabled = (): boolean => {
+  if (isElectron) return false;
+  try {
+    const cap = (window as any).Capacitor;
+    if (cap?.isNativePlatform?.()) return false; // 安卓原生走缓存歌曲
+  } catch {
+    /* 非 Capacitor 环境忽略 */
+  }
+  return typeof window !== 'undefined' && typeof Blob !== 'undefined';
 };
 
 type DiskCacheResolveResult = {
@@ -108,6 +124,15 @@ export const getSongUrl = async (
   try {
     ensureRequestValid();
 
+    // Web 端音频缓存命中：本地 Blob 直接播放（离线可播、省流量）
+    if (!isDownloaded && isWebAudioCacheEnabled()) {
+      const blobUrl = await getAudioCachePlayableUrl(numericId);
+      if (blobUrl) {
+        console.log(`[getSongUrl] 音频缓存命中(本地Blob): ${songData.name}(${numericId})`);
+        return blobUrl;
+      }
+    }
+
     if (songData.playMusicUrl) {
       if (isDownloaded) return songData.playMusicUrl;
       return await resolveCachedPlaybackUrl(songData.playMusicUrl, songData);
@@ -144,6 +169,15 @@ export const getSongUrl = async (
     );
     if (isDownloaded) {
       return { url: result.media.url, type: result.media.format, br: result.media.br } as any;
+    }
+    // Web 端：拿到在线直链后后台缓存音频 Blob（不阻塞播放，CORS 失败静默跳过）
+    if (isWebAudioCacheEnabled() && /^https?:\/\//i.test(result.media.url)) {
+      cacheAudioFromUrl(result.media.url, {
+        songId: numericId,
+        source: songData.source || '',
+        title: songData.name || '',
+        artist: getSongArtistText(songData)
+      }).catch(() => undefined);
     }
     return await resolveCachedPlaybackUrl(result.media.url, songData);
   } catch (error) {

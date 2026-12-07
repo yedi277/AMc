@@ -41,6 +41,13 @@ export const clearAppCache = async (selectedCacheTypes: string[]): Promise<void>
         }
         localStorage.removeItem('lyricCache');
         localStorage.removeItem('musicUrlCache');
+        // Web 端音频 Blob 缓存（IndexedDB，仅 Web 环境有数据）
+        try {
+          const { clearAudioCache } = await import('@/services/webAudioCache');
+          await clearAudioCache();
+        } catch (error) {
+          console.error('清除音频缓存失败:', error);
+        }
         if (window.caches) {
           try {
             const cache = await window.caches.open('music-images');

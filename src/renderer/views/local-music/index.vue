@@ -287,9 +287,8 @@
                 >
                   {{ t('localMusic.downloaded') }}（{{ downloadStore.offlineList.length }}）
                 </button>
-                <!-- 已缓存歌曲（桌面端：磁盘缓存的歌曲统计） -->
+                <!-- 已缓存歌曲（桌面磁盘缓存 / 安卓缓存歌曲 / Web音频缓存） -->
                 <button
-                  v-if="isElectron"
                   class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
                   :class="
                     downloadTab === 'cached'
@@ -298,7 +297,7 @@
                   "
                   @click="switchToCached"
                 >
-                  {{ t('localMusic.cached') }}（{{ cachedStats.musicFiles }}）
+                  {{ t('localMusic.cached') }}（{{ cachedCount }}）
                 </button>
               </div>
               <button
@@ -346,10 +345,10 @@
               </div>
             </div>
 
-            <!-- 已缓存歌曲（桌面端）：磁盘缓存歌曲列表 -->
+            <!-- 已缓存歌曲：桌面磁盘缓存 / 安卓缓存歌曲 / Web音频Blob缓存 -->
             <div v-if="downloadTab === 'cached'" class="divide-y divide-neutral-100 dark:divide-white/5">
               <p
-                v-if="!cachedStats.enabled"
+                v-if="isElectron && !cachedStats.enabled"
                 class="px-4 py-8 text-center text-xs text-neutral-400"
               >
                 {{ t('localMusic.cachedDisabled') }}
@@ -405,7 +404,7 @@
                   >
                     <i class="ri-play-list-add-line text-base"></i>
                   </button>
-                  <!-- 下载（从缓存复制到系统下载文件夹） -->
+                  <!-- 下载（桌面：复制到下载文件夹 / 安卓：缓存转下载 / Web：保存 Blob） -->
                   <button
                     class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
                     :title="t('localMusic.cachedDownload')"
@@ -424,10 +423,10 @@
                 </div>
               </div>
               <p
-                v-if="cachedStats.enabled && cachedSongs.length > 0"
+                v-if="cachedSongs.length > 0 && !(isElectron && !cachedStats.enabled)"
                 class="px-4 py-3 text-[11px] text-neutral-400 leading-5"
               >
-                {{ t('localMusic.cachedHint') }}
+                {{ cachedHintText }}
               </p>
               </template>
             </div>
@@ -571,6 +570,7 @@ import { useI18n } from 'vue-i18n';
 
 import SongItem from '@/components/common/SongItem.vue';
 import { isCapacitorNative } from '@/services/offlineDownload';
+import { listCachedAudio } from '@/services/webAudioCache';
 import { isElectron } from '@/utils';
 import {
   STORAGE_ROOT,
@@ -655,17 +655,70 @@ interface CachedMusicEntry {
 
 const cachedList = ref<CachedMusicEntry[]>([]);
 
+/** 页签计数：桌面 = 磁盘缓存歌曲数；安卓 = 缓存歌曲记录数；Web = 音频缓存条数 */
+const cachedCount = computed(() => {
+  if (isElectron) return cachedStats.value.musicFiles;
+  if (isCapacitorNative) return downloadStore.offlineList.filter((r) => r.isCache).length;
+  return cachedList.value.length;
+});
+
+/** 底部说明按平台区分 */
+const cachedHintText = computed(() =>
+  isElectron
+    ? t('localMusic.cachedHint')
+    : isCapacitorNative
+      ? t('localMusic.cachedHintApp')
+      : t('localMusic.cachedHintWeb')
+);
+
 /** 缓存条目 → 可播放 SongResult（按缓存键对应，便于模板同时取条目信息与结果） */
 const cachedSongs = computed(() =>
   cachedList.value.map((entry) => ({ entry, result: cachedEntryToSongResult(entry) }))
 );
 
 const refreshCachedList = async (): Promise<void> => {
-  if (!isElectron || !window.electron?.ipcRenderer) return;
+  if (isElectron) {
+    if (!window.electron?.ipcRenderer) return;
+    try {
+      cachedList.value = await window.electron.ipcRenderer.invoke('get-disk-cache-music-list');
+    } catch (error) {
+      console.error('获取缓存歌曲列表失败:', error);
+    }
+    return;
+  }
+  if (isCapacitorNative) {
+    // 安卓：缓存歌曲（isCache）离线记录即缓存列表，可离线播放 / 转为下载
+    cachedList.value = downloadStore.offlineList
+      .filter((r) => r.isCache)
+      .map((r) => ({
+        key: `offline-${r.filename}`,
+        songId: r.id,
+        source: 'netease',
+        title: r.name,
+        artist: r.artistNames,
+        size: r.size,
+        createdAt: r.downloadedAt,
+        lastAccessAt: r.downloadedAt,
+        filePath: r.filename
+      }));
+    return;
+  }
+  // Web：IndexedDB 音频 Blob 缓存（播放过的在线歌曲自动缓存）
   try {
-    cachedList.value = await window.electron.ipcRenderer.invoke('get-disk-cache-music-list');
+    const list = await listCachedAudio();
+    cachedList.value = list.map((m) => ({
+      key: m.key,
+      songId: m.songId,
+      source: m.source,
+      title: m.title,
+      artist: m.artist,
+      size: m.size,
+      createdAt: m.createTime,
+      lastAccessAt: m.lastAccessAt,
+      filePath: ''
+    }));
   } catch (error) {
-    console.error('获取缓存歌曲列表失败:', error);
+    console.error('获取音频缓存列表失败:', error);
   }
 };
 
@@ -690,21 +743,70 @@ const handleAddCachedToPlayList = (song: SongResult): void => {
   message.success(t('localMusic.cachedAddedToList'));
 };
 
-/** 下载缓存歌曲：直接把缓存文件复制到系统下载文件夹（不走在线下载） */
+/** 下载缓存歌曲（按平台）：
+ * 桌面 = 复制缓存文件到系统下载文件夹；安卓 = 缓存转正式下载；Web = Blob 保存 */
 const handleDownloadCached = async (entry: CachedMusicEntry): Promise<void> => {
-  if (!isElectron || !window.electron?.ipcRenderer) return;
-  try {
-    const result = await window.electron.ipcRenderer.invoke(
-      'copy-cached-music-file',
-      entry.key
-    );
-    if (result?.success) {
-      message.success(`${t('localMusic.cachedDownloadDone')}`);
-    } else {
-      message.error(`${t('localMusic.cachedDownloadFailed')}${result?.error ? `：${result.error}` : ''}`);
+  if (isElectron) {
+    if (!window.electron?.ipcRenderer) return;
+    try {
+      const result = await window.electron.ipcRenderer.invoke(
+        'copy-cached-music-file',
+        entry.key
+      );
+      if (result?.success) {
+        message.success(`${t('localMusic.cachedDownloadDone')}`);
+      } else {
+        message.error(`${t('localMusic.cachedDownloadFailed')}${result?.error ? `：${result.error}` : ''}`);
+      }
+    } catch (error) {
+      console.error('复制缓存歌曲失败:', error);
+      message.error(t('localMusic.cachedDownloadFailed'));
     }
+    return;
+  }
+  if (isCapacitorNative) {
+    // 安卓：把缓存歌曲挪到正式下载目录（Download/Music/cache → Download/Music）
+    try {
+      const record = downloadStore.findOffline(entry.songId);
+      if (!record || !record.isCache) {
+        message.error(t('localMusic.cachedDownloadFailed'));
+        return;
+      }
+      const ok = await downloadStore.offlineMoveToDownload(record);
+      if (ok) {
+        message.success(t('localMusic.cachedConvertDone'));
+        refreshCachedList();
+      } else {
+        message.error(t('localMusic.cachedConvertFailed'));
+      }
+    } catch (error) {
+      console.error('缓存转下载失败:', error);
+      message.error(t('localMusic.cachedConvertFailed'));
+    }
+    return;
+  }
+  // Web：从 IndexedDB 取 Blob 保存到本地
+  try {
+    const { getAudioCacheBlob } = await import('@/services/webAudioCache');
+    const blob = await getAudioCacheBlob(entry.songId);
+    if (!blob) {
+      message.error(t('localMusic.cachedDownloadFailed'));
+      return;
+    }
+    const ext = (entry as any).format || 'mp3';
+    const name = `${entry.artist ? `${entry.artist} - ` : ''}${entry.title || entry.songId}.${ext}`.replace(
+      /[\\/:*?"<>|]/g,
+      '_'
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    message.success(t('localMusic.cachedDownloadDone'));
   } catch (error) {
-    console.error('复制缓存歌曲失败:', error);
+    console.error('保存缓存歌曲失败:', error);
     message.error(t('localMusic.cachedDownloadFailed'));
   }
 };

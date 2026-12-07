@@ -47,6 +47,8 @@ export type OfflineDownloadRecord = {
   downloadedAt: number;
   /** 缓存歌曲（随机推荐缓存，存 Download/Music/cache）；false/缺省 = 正式下载 */
   isCache?: boolean;
+  /** 最近播放时间（LRU 清理策略用；缺省回退 downloadedAt） */
+  lastPlayedAt?: number;
 };
 
 export type OfflineTaskState = 'queued' | 'downloading' | 'completed' | 'error' | 'cancelled';

@@ -62,7 +62,9 @@ export const clearAppCache = async (selectedCacheTypes: string[]): Promise<void>
         if (window.electron) {
           await window.electron.ipcRenderer.invoke('clear-disk-cache', 'lyrics');
         }
-        await window.api.invoke('clear-lyrics-cache');
+        if (window.api?.invoke) {
+          await window.api.invoke('clear-lyrics-cache');
+        }
         break;
     }
   });

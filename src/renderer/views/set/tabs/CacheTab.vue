@@ -1,18 +1,5 @@
 <template>
   <setting-section v-if="!isElectron" title="缓存管理">
-    <setting-item title="缓存上限" description="缓存占用达到上限后将不再无限增长">
-      <template #action>
-        <s-select v-model="cacheLimitModel" :options="cacheLimitOptions" width="w-40 max-md:w-full" />
-      </template>
-    </setting-item>
-
-    <setting-item title="自动清理" description="缓存达到上限时自动清理图片、歌曲链接与歌词缓存">
-      <n-switch v-model:value="autoCleanModel">
-        <template #checked>开</template>
-        <template #unchecked>关</template>
-      </n-switch>
-    </setting-item>
-
     <setting-item
       title="缓存状态"
       :description="`已用 ${formatCacheBytes(usage.totalBytes)} / 上限 ${limitText}`"
@@ -23,16 +10,15 @@
             <n-progress type="line" :percentage="usagePercent" />
           </div>
           <s-btn @click="refreshUsage">刷新</s-btn>
-          <s-btn variant="danger" @click="handleClearNow">立即清理</s-btn>
         </div>
       </template>
     </setting-item>
 
-    <setting-item title="占用明细" description="正式下载存放在 Download/Music，推荐缓存存放在 Download/Music/cache，下载管理见「本地音乐」页">
+    <setting-item title="占用明细" description="缓存上限与清理策略在「系统管理」页的磁盘缓存设置中调整">
       <template #action>
         <div class="text-xs text-neutral-500 dark:text-neutral-400 space-y-0.5">
           <p>已下载 {{ normalCount }} 首 · {{ formatCacheBytes(normalBytes) }}</p>
-          <p>推荐缓存 {{ cacheCount }} 首 · {{ formatCacheBytes(cacheBytes) }}</p>
+          <p>缓存歌曲 {{ cacheCount }} 首 · {{ formatCacheBytes(cacheBytes) }}</p>
           <p>图片 {{ usage.imageCount }} 张 · {{ formatCacheBytes(usage.imagesBytes) }}</p>
           <p>本地数据 · {{ formatCacheBytes(storageBytes) }}</p>
         </div>
@@ -46,7 +32,7 @@
       description="随机挑选所选风格的歌曲缓存到 Download/Music/cache，缓存歌曲在「本地音乐」页可见，可一键转为正式下载"
     >
       <template #action>
-        <s-btn :disabled="cacheTask.running" @click="openRecommendModal">
+        <s-btn :disabled="!diskCacheEnabled || cacheTask.running" @click="openRecommendModal">
           <i class="ri-shuffle-line mr-1" />随机缓存
         </s-btn>
       </template>
@@ -125,10 +111,8 @@ import {
 } from '@/services/recommendCache';
 import { isElectron } from '@/utils';
 import {
-  clearWebRuntimeCache,
   formatCacheBytes,
   getWebCacheUsage,
-  maybeAutoCleanWebCache,
   type WebCacheUsage
 } from '@/utils/webCache';
 
@@ -152,7 +136,6 @@ const message = inject(SETTINGS_MESSAGE_KEY)!;
 const downloadStore = useDownloadStore();
 
 const usage = ref<WebCacheUsage>({ ...emptyUsage });
-const cleaning = ref(false);
 
 /** 本地数据（localStorage 全量，UTF-16 每字符 2 字节） */
 const storageBytes = ref(0);
@@ -162,33 +145,15 @@ const offlineBytes = computed(() =>
   downloadStore.offlineList.reduce((acc, r) => acc + (r.size || 0), 0)
 );
 
-const cacheLimitOptions = [
-  { label: '256 MB', value: 256 },
-  { label: '512 MB', value: 512 },
-  { label: '1 GB', value: 1024 },
-  { label: '2 GB', value: 2048 },
-  { label: '4 GB', value: 4096 },
-  { label: '8 GB', value: 8192 }
-];
+/** 磁盘缓存开关（关闭时禁用随机缓存入口） */
+const diskCacheEnabled = computed(() => setData.value.enableDiskCache !== false);
 
-const cacheLimitModel = computed({
-  get: () => Number(setData.value.webCacheLimitMB) || 1024,
-  set: (value: number) => {
-    setData.value = { ...setData.value, webCacheLimitMB: value };
-  }
-});
-
-const autoCleanModel = computed({
-  get: () => setData.value.webCacheAutoClean !== false,
-  set: (value: boolean) => {
-    setData.value = { ...setData.value, webCacheAutoClean: value };
-  }
-});
-
-const limitText = computed(() => `${cacheLimitModel.value} MB`);
+const limitText = computed(
+  () => `${Math.max(256, Math.floor(Number(setData.value.diskCacheMaxSizeMB) || 4096))} MB`
+);
 
 const usagePercent = computed(() => {
-  const limitBytes = cacheLimitModel.value * 1024 * 1024;
+  const limitBytes = limitText.value ? Number(setData.value.diskCacheMaxSizeMB || 4096) * 1024 * 1024 : 0;
   if (limitBytes <= 0) return 0;
   return Math.min(100, Math.round((usage.value.totalBytes / limitBytes) * 100));
 });
@@ -227,29 +192,8 @@ watch(
   () => void refreshUsage()
 );
 
-const handleClearNow = async () => {
-  if (cleaning.value) return;
-  cleaning.value = true;
-  try {
-    await clearWebRuntimeCache();
-    await refreshUsage();
-    message.success('缓存清理完成');
-  } catch (error) {
-    console.error('[缓存] 清理失败:', error);
-    message.error('缓存清理失败，请重试');
-  } finally {
-    cleaning.value = false;
-  }
-};
-
-// 达到上限自动清理：修改上限/开关或进入页面时检查一次
-watch([cacheLimitModel, autoCleanModel], async () => {
-  const cleaned = await maybeAutoCleanWebCache(cacheLimitModel.value, autoCleanModel.value);
-  if (cleaned) {
-    message.success('缓存已达到上限，已自动清理');
-  }
-  await refreshUsage();
-});
+// 缓存上限/开关/策略变化时刷新统计（上限执行与提示在系统管理页的磁盘缓存设置中处理）
+watch(diskCacheEnabled, () => void refreshUsage());
 
 onMounted(refreshUsage);
 

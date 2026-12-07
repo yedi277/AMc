@@ -145,7 +145,8 @@ const settingSections: SettingSectionConfig[] = [
   { id: 'cache', webOnly: true },
   { id: 'application', electron: true },
   { id: 'network', electron: true },
-  { id: 'system', electron: true }
+  // 系统管理（磁盘缓存）三端通用：安卓/Web 走渲染端缓存实现
+  { id: 'system' }
 ];
 
 const navSections = computed(() => {
@@ -182,13 +183,6 @@ onMounted(() => {
   }
   if (!['lru', 'fifo'].includes(setData.value.diskCacheCleanupPolicy)) {
     setData.value = { ...setData.value, diskCacheCleanupPolicy: 'lru' };
-  }
-  // Web 端缓存大类默认值
-  if (!setData.value.webCacheLimitMB) {
-    setData.value = { ...setData.value, webCacheLimitMB: 1024 };
-  }
-  if (setData.value.webCacheAutoClean === undefined) {
-    setData.value = { ...setData.value, webCacheAutoClean: true };
   }
 });
 </script>

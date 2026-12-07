@@ -12,11 +12,11 @@
  */
 
 import { musicDB } from '@/services/musicDB';
+import { getWebCacheRuntimeConfig } from '@/utils/webCache';
 
 const INDEX_KEY = 'web-audio-cache-index';
 
-/** 容量上限：总字节 512MB，条目数 100 */
-const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
+/** 条目数硬上限（防索引膨胀；字节上限从设置读取，默认 4096MB） */
 const MAX_ENTRIES = 100;
 
 /** 单曲上限 80MB（超过视为异常内容不入库） */
@@ -73,12 +73,18 @@ const deleteData = (...args: any[]) => (musicDB as any).deleteData(...args);
 /** 环境是否支持（无 IndexedDB / Blob 时全部静默跳过） */
 const supported = typeof window !== 'undefined' && typeof Blob !== 'undefined';
 
+/** 缓存开关是否打开（对应桌面端磁盘缓存开关，关闭时不读不写） */
+export const isWebAudioCacheEnabled = (): boolean => {
+  return getWebCacheRuntimeConfig().enabled;
+};
+
 /** 从在线直链后台缓存音频（CORS 失败静默跳过，不影响播放） */
 export const cacheAudioFromUrl = async (
   url: string,
   meta: { songId: number; source: string; title: string; artist: string }
 ): Promise<void> => {
   if (!supported || !url || !/^https?:\/\//i.test(url)) return;
+  if (!isWebAudioCacheEnabled()) return; // 缓存开关关闭：不缓存
   const songId = Number(meta.songId);
   if (!Number.isFinite(songId) || songId <= 0) return;
   if (readIndex().some((x) => x.songId === songId)) return; // 已缓存
@@ -123,19 +129,32 @@ export const cacheAudioFromUrl = async (
   }
 };
 
-/** 超限时按索引最旧优先删除（Blob + 索引同步清理） */
+/** 超限时按清理策略删除（lru: lastAccessAt 最旧 / fifo: createTime 最旧），至少保留 1 条 */
 const trimCache = async (): Promise<void> => {
+  const config = getWebCacheRuntimeConfig();
+  const maxBytes = config.maxSizeMB * 1024 * 1024;
   let list = readIndex();
   const totalBytes = list.reduce((sum, x) => sum + (x.size || 0), 0);
-  if (list.length <= MAX_ENTRIES && totalBytes <= MAX_TOTAL_BYTES) return;
+  if (list.length <= MAX_ENTRIES && totalBytes <= maxBytes) return;
+
+  const pickTime = (x: WebCachedAudioMeta) =>
+    config.cleanupPolicy === 'fifo' ? x.createTime : x.lastAccessAt || x.createTime;
+  const ordered = [...list].sort((a, b) => pickTime(a) - pickTime(b)); // 最旧在前
+
   let bytes = totalBytes;
-  while ((list.length > MAX_ENTRIES || bytes > MAX_TOTAL_BYTES) && list.length > 1) {
-    const oldest = list[list.length - 1];
-    await deleteData('music_audio_cache', oldest.songId).catch(() => undefined);
-    bytes -= oldest.size || 0;
-    list = list.slice(0, -1);
+  const removed = new Set<number>();
+  while (list.length - removed.size > 1 && ordered.length > 0) {
+    const needTrim = list.length - removed.size > MAX_ENTRIES || bytes > maxBytes;
+    if (!needTrim) break;
+    const victim = ordered.shift()!;
+    await deleteData('music_audio_cache', victim.songId).catch(() => undefined);
+    removed.add(victim.songId);
+    bytes -= victim.size || 0;
   }
-  writeIndex(list);
+  if (removed.size > 0) {
+    list = list.filter((x) => !removed.has(x.songId));
+    writeIndex(list);
+  }
 };
 
 /** 取可播放的 Blob URL（命中即视为最近访问，刷新索引顺序） */

@@ -1,5 +1,5 @@
 <template>
-  <setting-section v-if="isElectron" :title="t('settings.sections.system')">
+  <setting-section :title="t('settings.sections.system')">
     <setting-item
       :title="t('settings.system.diskCache')"
       :description="t('settings.system.diskCacheDesc')"
@@ -12,11 +12,9 @@
 
     <setting-item
       :title="t('settings.system.cacheDirectory')"
-      :description="
-        setData.diskCacheDir || diskCacheStats.directory || t('settings.system.cacheDirectoryDesc')
-      "
+      :description="cacheDirectoryText"
     >
-      <template #action>
+      <template v-if="isElectron" #action>
         <div class="flex items-center gap-2 max-md:flex-wrap">
           <s-btn @click="selectCacheDirectory">
             {{ t('settings.system.selectDirectory') }}
@@ -78,7 +76,7 @@
               })
             }}
           </span>
-          <s-btn @click="refreshDiskCacheStats()">{{ t('common.refresh') }}</s-btn>
+          <s-btn @click="refreshDiskCacheStats(false)">{{ t('common.refresh') }}</s-btn>
         </div>
       </template>
     </setting-item>
@@ -107,6 +105,7 @@
     </setting-item>
 
     <setting-item
+      v-if="isElectron"
       :title="t('settings.system.restart')"
       :description="t('settings.system.restartDesc')"
     >
@@ -123,9 +122,18 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ClearCacheSettings from '@/components/settings/ClearCacheSettings.vue';
+import { isCapacitorNative } from '@/services/offlineDownload';
+import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
 import { clearAppCache } from '@/utils/clearAppCache';
 import { openDirectory, selectDirectory } from '@/utils/fileOperation';
+import {
+  clearPlatformCache,
+  enforcePlatformCacheLimit,
+  getPlatformCacheStats,
+  type DiskCacheScope,
+  type PlatformCacheStats
+} from '@/utils/platformCache';
 
 import { SETTINGS_DATA_KEY, SETTINGS_DIALOG_KEY, SETTINGS_MESSAGE_KEY } from '../keys';
 import SBtn from '../SBtn.vue';
@@ -134,7 +142,6 @@ import SettingSection from '../SettingSection.vue';
 import SInput from '../SInput.vue';
 import SSelect from '../SSelect.vue';
 
-type DiskCacheScope = 'all' | 'music' | 'lyrics';
 type DiskCacheCleanupPolicy = 'lru' | 'fifo';
 type CacheSwitchAction = 'migrate' | 'destroy' | 'keep';
 
@@ -143,16 +150,6 @@ type DiskCacheConfig = {
   directory: string;
   maxSizeMB: number;
   cleanupPolicy: DiskCacheCleanupPolicy;
-};
-
-type DiskCacheStats = DiskCacheConfig & {
-  totalSizeBytes: number;
-  musicSizeBytes: number;
-  lyricSizeBytes: number;
-  totalFiles: number;
-  musicFiles: number;
-  lyricFiles: number;
-  usage: number;
 };
 
 type SwitchCacheDirectoryResult = {
@@ -168,7 +165,7 @@ const message = inject(SETTINGS_MESSAGE_KEY)!;
 const dialog = inject(SETTINGS_DIALOG_KEY)!;
 
 const showClearCacheModal = ref(false);
-const diskCacheStats = ref<DiskCacheStats>({
+const diskCacheStats = ref<PlatformCacheStats>({
   enabled: true,
   directory: '',
   maxSizeMB: 4096,
@@ -183,6 +180,17 @@ const diskCacheStats = ref<DiskCacheStats>({
 });
 const applyingDiskCacheConfig = ref(false);
 const switchingCacheDirectory = ref(false);
+
+/** 缓存目录描述（三端各自的实际存储位置） */
+const cacheDirectoryText = computed(() => {
+  if (isElectron) {
+    return setData.value.diskCacheDir || t('settings.system.cacheDirectoryDesc');
+  }
+  if (isCapacitorNative) {
+    return 'Download/Music/cache（缓存歌曲，歌词与图片存应用本地存储）';
+  }
+  return '浏览器本地存储（IndexedDB + Cache API，无需手动选择目录）';
+});
 
 const cleanupPolicyOptions = computed(() => [
   { label: t('settings.system.cleanupPolicyOptions.lru'), value: 'lru' },
@@ -205,39 +213,23 @@ const formatBytes = (bytes: number) => {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 };
 
-const readDiskCacheConfigFromUI = (): DiskCacheConfig => {
-  const cleanupPolicy: DiskCacheCleanupPolicy =
-    setData.value.diskCacheCleanupPolicy === 'fifo' ? 'fifo' : 'lru';
-  const maxSizeMB = Math.max(256, Math.floor(Number(setData.value.diskCacheMaxSizeMB || 4096)));
-
-  return {
-    enabled: setData.value.enableDiskCache !== false,
-    directory: String(setData.value.diskCacheDir || ''),
-    maxSizeMB,
-    cleanupPolicy
-  };
-};
-
 const refreshDiskCacheStats = async (silent: boolean = true) => {
-  if (!window.electron) return;
   try {
-    const stats = (await window.electron.ipcRenderer.invoke(
-      'get-disk-cache-stats'
-    )) as DiskCacheStats;
+    const stats = await getPlatformCacheStats();
     if (stats) {
       diskCacheStats.value = stats;
     }
   } catch (error) {
-    console.error('读取磁盘缓存统计失败:', error);
+    console.error('读取缓存统计失败:', error);
     if (!silent) {
       message.error(t('settings.system.messages.diskCacheStatsLoadFailed'));
     }
   }
 };
 
+/** Electron：从主进程读磁盘缓存配置回填 UI */
 const loadDiskCacheConfig = async () => {
-  if (!window.electron) return;
-
+  if (!isElectron) return;
   try {
     const config = (await window.electron.ipcRenderer.invoke(
       'get-disk-cache-config'
@@ -256,16 +248,22 @@ const loadDiskCacheConfig = async () => {
   }
 };
 
+/** Electron：把 UI 配置写回主进程磁盘缓存 */
 const applyDiskCacheConfig = async () => {
-  if (!window.electron || applyingDiskCacheConfig.value) return;
+  if (!isElectron || applyingDiskCacheConfig.value) return;
 
   applyingDiskCacheConfig.value = true;
   try {
-    const config = readDiskCacheConfigFromUI();
-    const updated = (await window.electron.ipcRenderer.invoke(
-      'set-disk-cache-config',
-      config
-    )) as DiskCacheConfig;
+    const maxSizeMB = Math.max(
+      256,
+      Math.floor(Number(setData.value.diskCacheMaxSizeMB || 4096))
+    );
+    const updated = (await window.electron.ipcRenderer.invoke('set-disk-cache-config', {
+      enabled: setData.value.enableDiskCache !== false,
+      directory: String(setData.value.diskCacheDir || ''),
+      maxSizeMB,
+      cleanupPolicy: setData.value.diskCacheCleanupPolicy === 'fifo' ? 'fifo' : 'lru'
+    })) as DiskCacheConfig;
 
     if (updated) {
       setData.value = {
@@ -284,10 +282,37 @@ const applyDiskCacheConfig = async () => {
   }
 };
 
-const applyDiskCacheConfigDebounced = useDebounceFn(() => {
+const applyDiskCacheConfigElectronDebounced = useDebounceFn(() => {
   void applyDiskCacheConfig();
 }, 500);
 
+/** 非 Electron：立即写 store 并按新上限/策略执行一次清理（配置持久化由 setSetData 负责） */
+const applyLocalCacheConfig = async () => {
+  applyingDiskCacheConfig.value = true;
+  try {
+    // 设置页的 saveSettings 是防抖写 store，这里先直接写入，保证清理逻辑读到新值
+    useSettingsStore().setSetData({
+      enableDiskCache: setData.value.enableDiskCache !== false,
+      diskCacheMaxSizeMB: Math.max(
+        256,
+        Math.floor(Number(setData.value.diskCacheMaxSizeMB || 4096))
+      ),
+      diskCacheCleanupPolicy: setData.value.diskCacheCleanupPolicy === 'fifo' ? 'fifo' : 'lru'
+    });
+    await enforcePlatformCacheLimit();
+    await refreshDiskCacheStats();
+  } catch (error) {
+    console.error('更新缓存配置失败:', error);
+  } finally {
+    applyingDiskCacheConfig.value = false;
+  }
+};
+
+const applyDiskCacheConfigDebounced = useDebounceFn(() => {
+  void applyLocalCacheConfig();
+}, 500);
+
+// Electron：配置变化写主进程；非 Electron：写 setData 并即时生效
 watch(
   () => [
     setData.value.enableDiskCache,
@@ -296,7 +321,11 @@ watch(
     setData.value.diskCacheCleanupPolicy
   ],
   () => {
-    if (!window.electron || applyingDiskCacheConfig.value || switchingCacheDirectory.value) return;
+    if (applyingDiskCacheConfig.value || switchingCacheDirectory.value) return;
+    if (isElectron) {
+      applyDiskCacheConfigElectronDebounced();
+      return;
+    }
     applyDiskCacheConfigDebounced();
   }
 );
@@ -413,10 +442,8 @@ const openCacheDirectory = () => {
 };
 
 const clearDiskCacheByScope = async (scope: DiskCacheScope) => {
-  if (!window.electron) return;
-
   try {
-    const success = await window.electron.ipcRenderer.invoke('clear-disk-cache', scope);
+    const success = await clearPlatformCache(scope);
     if (success) {
       await refreshDiskCacheStats();
       message.success(t('settings.system.messages.diskCacheClearSuccess'));
@@ -424,7 +451,7 @@ const clearDiskCacheByScope = async (scope: DiskCacheScope) => {
     }
     message.error(t('settings.system.messages.diskCacheClearFailed'));
   } catch (error) {
-    console.error('手动清理磁盘缓存失败:', error);
+    console.error('手动清理缓存失败:', error);
     message.error(t('settings.system.messages.diskCacheClearFailed'));
   }
 };

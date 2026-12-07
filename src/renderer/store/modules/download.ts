@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
+import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
 
 import {
@@ -24,6 +25,7 @@ function validatePicUrl(url?: string): string {
 export const useDownloadStore = defineStore(
   'download',
   () => {
+    const settingsStore = useSettingsStore();
     // ── State ──────────────────────────────────────────────────────────────
     const tasks = ref(new Map<string, DownloadTask>());
     const completedList = ref<any[]>([]);
@@ -293,6 +295,10 @@ export const useDownloadStore = defineStore(
             record,
             ...offlineList.value.filter((r) => r.id !== record.id)
           ];
+          // 缓存歌曲落盘后执行上限清理（对应桌面端缓存超限自动清理）
+          if (opts?.asCache) {
+            void enforceCacheLimit().catch(() => undefined);
+          }
           return true;
         }
         const failed = offlineTasks.value.get(key);
@@ -318,6 +324,60 @@ export const useDownloadStore = defineStore(
     /** 按文件名查找离线记录（本地音乐页缓存歌曲匹配用，MediaStore id ≠ 网易 id） */
     const findOfflineByFilename = (filename: string) =>
       offlineList.value.find((r) => r.filename === filename) || null;
+
+    /**
+     * LRU 触碰：更新离线记录的最近播放时间并持久化。
+     * 安卓端「磁盘缓存 → 清理策略 → 最近最少使用」依赖此字段。
+     */
+    const touchOffline = (songId: number | string): void => {
+      const numeric = typeof songId === 'string' ? parseInt(songId, 10) : songId;
+      const record = offlineList.value.find((r) => r.id === numeric);
+      if (record) {
+        record.lastPlayedAt = Date.now();
+      }
+    };
+
+    /**
+     * 缓存歌曲上限执行（对应桌面端 enforceCacheLimit）：
+     * isCache 记录总字节超过 diskCacheMaxSizeMB 时按清理策略
+     * （lru: lastPlayedAt 最旧 / fifo: downloadedAt 最旧）逐条删除直到回到上限内。
+     * 只清缓存歌曲（isCache=true），正式下载不动。返回本次删除的条数。
+     */
+    const enforceCacheLimit = async (): Promise<number> => {
+      const cacheRecords = offlineList.value.filter((r) => r.isCache);
+      if (cacheRecords.length === 0) return 0;
+
+      const maxSizeMB = Math.max(256, Math.floor(Number(settingsStore.setData?.diskCacheMaxSizeMB) || 4096));
+      const maxBytes = maxSizeMB * 1024 * 1024;
+      const totalBytes = cacheRecords.reduce((sum, r) => sum + (r.size || 0), 0);
+      if (totalBytes <= maxBytes) return 0;
+
+      const policy = settingsStore.setData?.diskCacheCleanupPolicy === 'fifo' ? 'fifo' : 'lru';
+      const pickTime = (r: OfflineDownloadRecord) =>
+        policy === 'fifo' ? r.downloadedAt : r.lastPlayedAt || r.downloadedAt;
+      const ordered = [...cacheRecords].sort((a, b) => pickTime(a) - pickTime(b)); // 最旧在前
+
+      let bytes = totalBytes;
+      let removed = 0;
+      const { offlineDownloadEngine } = await import('../../services/offlineDownload');
+      for (const record of ordered) {
+        if (bytes <= maxBytes) break;
+        if (offlineList.value.length <= 1) break;
+        try {
+          await offlineDownloadEngine.deleteFile(record.filename);
+        } catch {
+          /* 文件已不存在也照常移除记录 */
+        }
+        bytes -= record.size || 0;
+        removed++;
+      }
+      if (removed > 0) {
+        const removedIds = new Set(ordered.slice(0, removed).map((r) => r.id));
+        offlineList.value = offlineList.value.filter((r) => !removedIds.has(r.id));
+        console.log(`[缓存] 超过上限 ${maxSizeMB}MB，已按${policy === 'fifo' ? '先进先出' : '最近最少使用'}清理 ${removed} 首缓存歌曲`);
+      }
+      return removed;
+    };
 
     /** 把已离线的记录转成可 setPlay 的 SongResult（本地文件播放地址） */
     const getOfflinePlayableSong = async (record: OfflineDownloadRecord): Promise<any> => {
@@ -378,6 +438,8 @@ export const useDownloadStore = defineStore(
       offlineMoveToDownload,
       findOfflineByFilename,
       getOfflinePlayableSong,
+      touchOffline,
+      enforceCacheLimit,
       offlineDelete,
       offlineClear,
       offlineCancel,

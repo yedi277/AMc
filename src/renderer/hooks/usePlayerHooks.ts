@@ -8,7 +8,8 @@ import { resolveSong } from '@/services/musicSource/resolver';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
 import {
   cacheAudioFromUrl,
-  getAudioCachePlayableUrl
+  getAudioCachePlayableUrl,
+  isWebAudioCacheEnabled as audioCacheSwitchEnabled
 } from '@/services/webAudioCache';
 import { useSettingsStore } from '@/store';
 import type { ILyric, ILyricText, IWordData, SongResult } from '@/types/music';
@@ -51,7 +52,13 @@ const isWebAudioCacheEnabled = (): boolean => {
   } catch {
     /* 非 Capacitor 环境忽略 */
   }
-  return typeof window !== 'undefined' && typeof Blob !== 'undefined';
+  if (typeof window === 'undefined' || typeof Blob === 'undefined') return false;
+  // 缓存开关跟随设置（对应桌面端磁盘缓存开关）
+  try {
+    return audioCacheSwitchEnabled();
+  } catch {
+    return true;
+  }
 };
 
 type DiskCacheResolveResult = {
@@ -146,6 +153,8 @@ export const getSongUrl = async (
         const downloadStore = useDownloadStore();
         const offlineRecord = downloadStore.findOffline(numericId);
         if (offlineRecord) {
+          // LRU 触碰：记录最近播放时间（安卓缓存歌曲清理策略用）
+          downloadStore.touchOffline(numericId);
           const { offlineDownloadEngine } = await import('@/services/offlineDownload');
           return await offlineDownloadEngine.getPlayableUrl(offlineRecord.filename);
         }
@@ -254,6 +263,14 @@ export const loadLrc = async (id: string | number): Promise<ILyric> => {
       } catch (error) {
         console.warn('读取磁盘歌词缓存失败:', error);
       }
+    } else {
+      // Web/安卓端：localStorage 歌词缓存（对应桌面端磁盘歌词缓存）
+      try {
+        const { getCachedLyricWeb } = await import('@/utils/webCache');
+        lyricData = getCachedLyricWeb(numericId);
+      } catch {
+        /* 缓存读取失败走在线 */
+      }
     }
 
     if (!lyricData) {
@@ -264,6 +281,13 @@ export const loadLrc = async (id: string | number): Promise<ILyric> => {
         void window.electron.ipcRenderer
           .invoke('cache-lyric', numericId, lyricData)
           .catch((error) => console.warn('写入磁盘歌词缓存失败:', error));
+      } else if (lyricData) {
+        try {
+          const { setCachedLyricWeb } = await import('@/utils/webCache');
+          setCachedLyricWeb(numericId, lyricData);
+        } catch {
+          /* 缓存写入失败不影响播放 */
+        }
       }
     }
 

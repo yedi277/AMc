@@ -22,7 +22,7 @@
     <!-- 图片插槽 -->
     <template #image>
       <n-image
-        v-if="item.picUrl"
+        v-if="item.picUrl && !coverFailed"
         :src="getImgUrl(item.picUrl, '100y100')"
         class="song-item-img"
         preview-disabled
@@ -30,7 +30,15 @@
           crossorigin: 'anonymous'
         }"
         @load="onImageLoad"
+        @error="coverFailed = true"
       />
+      <!-- 无封面/封面加载失败：音乐 logo 占位 -->
+      <div
+        v-else
+        class="w-12 h-12 rounded-xl mr-4 shrink-0 bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center"
+      >
+        <i class="ri-music-2-line text-lg text-neutral-400"></i>
+      </div>
     </template>
 
     <!-- 内容插槽 -->
@@ -128,6 +136,8 @@ const props = withDefaults(
 
 defineEmits(['play', 'select', 'remove-song']);
 const baseItem = ref<InstanceType<typeof BaseSongItem>>();
+// 封面加载失败标记：失败后切换为音乐 logo 占位（本地无内嵌封面的歌 picUrl 为空也走此分支）
+const coverFailed = ref(false);
 
 // 从playerStore和baseItem获取响应式状态
 const play = computed(() => playerStore.isPlay);

@@ -1,20 +1,6 @@
 <template>
   <setting-section v-if="isElectron" :title="t('settings.sections.network')">
     <setting-item
-      :title="t('settings.network.apiPort')"
-      :description="t('settings.network.apiPortDesc')"
-    >
-      <s-input
-        v-model="setData.musicApiPort"
-        type="number"
-        :min="1024"
-        :max="65535"
-        :step="1"
-        width="w-[140px] max-md:w-32"
-      />
-    </setting-item>
-
-    <setting-item
       :title="t('settings.network.proxy')"
       :description="t('settings.network.proxyDesc')"
     >
@@ -52,70 +38,94 @@
 
     <setting-item
       title="局域网 API"
-      description="开启后内置的网易云 API 服务监听所选网卡，同一局域网内的设备可直接访问；关闭时仅本机可用。切换即时生效。默认全部网卡（含 IPv6），可按需只勾选部分"
+      description="开启后内置的网易云 API 服务监听所选网卡，同一局域网内的设备可直接访问；关闭时仅本机可用。切换即时生效。默认全部网卡（含 IPv6），网卡 / IP / 端口等在「配置」里调整"
     >
       <template #action>
-        <n-switch
-          :value="lanApi.lanApiEnabled"
-          :disabled="lanApiLoading"
-          @update:value="toggleLanApi"
-        >
-          <template #checked>开</template>
-          <template #unchecked>关</template>
-        </n-switch>
+        <div class="flex items-center gap-2">
+          <n-switch
+            :value="lanApi.lanApiEnabled"
+            :disabled="lanApiLoading"
+            @update:value="toggleLanApi"
+          >
+            <template #checked>开</template>
+            <template #unchecked>关</template>
+          </n-switch>
+          <s-btn @click="showLanApiModal = true">配置</s-btn>
+        </div>
       </template>
     </setting-item>
 
-    <template v-if="lanApi.lanApiEnabled">
-      <setting-item
-        title="监听网卡"
-        description="不勾选任何网卡 = 全部网卡（双栈监听，IPv4 与 IPv6 都可用）；勾选后只监听所选地址。API 带登录态，只建议在可信网络开启，切勿暴露到公网"
-      >
-        <template #action>
-          <div class="w-full max-w-xl max-md:w-full">
-            <n-checkbox-group
-              :value="lanApi.selectedAdapters"
+    <n-modal
+      v-model:show="showLanApiModal"
+      preset="card"
+      title="局域网 API 配置"
+      class="w-[560px] max-md:w-[92vw]"
+    >
+      <div class="flex flex-col gap-4">
+        <!-- 端口 -->
+        <div>
+          <p class="text-sm font-medium mb-2">音乐 API 端口（1024 ~ 65535，保存后立即生效）</p>
+          <div class="flex items-center gap-2">
+            <n-input-number
+              v-model:value="portInput"
+              :min="1024"
+              :max="65535"
+              :show-button="false"
+              class="w-40"
+              placeholder="30488"
               :disabled="lanApiLoading"
-              @update:value="saveAdapters"
-            >
-              <div class="flex flex-col gap-2">
-                <n-checkbox
-                  v-for="opt in lanApi.adapters"
-                  :key="opt.address"
-                  :value="opt.address"
-                  :disabled="lanApiLoading"
-                >
-                  <span class="text-sm">{{ opt.name }}</span>
-                  <span class="text-xs text-neutral-500 ml-2 break-all">
-                    {{ opt.address }}（{{ opt.family }}）
-                  </span>
-                </n-checkbox>
-                <span v-if="!lanApi.adapters.length" class="text-xs text-neutral-500">
-                  未检测到可用网卡
-                </span>
-              </div>
-            </n-checkbox-group>
+            />
+            <s-btn :loading="lanApiLoading" @click="savePort">应用端口</s-btn>
           </div>
-        </template>
-      </setting-item>
+        </div>
 
-      <setting-item title="局域网访问地址" description="设备访问以下地址即可调用网易云接口">
-        <template #action>
+        <!-- 网卡选择 -->
+        <div>
+          <p class="text-sm font-medium mb-2">
+            监听网卡（不勾选 = 全部网卡双栈监听，IPv4 与 IPv6 都可用）
+          </p>
+          <n-checkbox-group
+            :value="lanApi.selectedAdapters"
+            :disabled="lanApiLoading"
+            @update:value="saveAdapters"
+          >
+            <div class="flex flex-col gap-2">
+              <n-checkbox
+                v-for="opt in lanApi.adapters"
+                :key="opt.address"
+                :value="opt.address"
+                :disabled="lanApiLoading"
+              >
+                <span class="text-sm">{{ opt.name }}</span>
+                <span class="text-xs text-neutral-500 ml-2 break-all">
+                  {{ opt.address }}（{{ opt.family }}）
+                </span>
+              </n-checkbox>
+              <span v-if="!lanApi.adapters.length" class="text-xs text-neutral-500">
+                未检测到可用网卡
+              </span>
+            </div>
+          </n-checkbox-group>
+        </div>
+
+        <!-- 监听地址 -->
+        <div>
+          <p class="text-sm font-medium mb-2">当前监听地址（设备访问这些地址即可调用接口）</p>
           <div class="flex flex-col gap-1 text-xs leading-5">
             <span v-if="!lanApi.lanAddresses.length" class="text-neutral-500">
               未检测到可用地址
             </span>
-            <span
-              v-for="addr in lanApi.lanAddresses"
-              :key="addr"
-              class="text-neutral-500 break-all"
-            >
+            <span v-for="addr in lanApi.lanAddresses" :key="addr" class="text-neutral-500 break-all">
               {{ addr }}
             </span>
           </div>
-        </template>
-      </setting-item>
-    </template>
+        </div>
+
+        <p class="text-xs text-neutral-400 leading-5">
+          安全提示：API 带网易云登录态，开启局域网等于共享账号接口给同一网络内的设备。只建议在可信网络开启，切勿暴露到公网。
+        </p>
+      </div>
+    </n-modal>
 
     <setting-item
       :title="t('settings.application.remoteControl')"
@@ -185,17 +195,23 @@ const refreshLanApi = () => {
     });
 };
 
-const applyLanApi = async (payload: { enabled: boolean; adapters?: string[] }) => {
+const applyLanApi = async (payload: { enabled: boolean; adapters?: string[]; port?: number }) => {
   lanApiLoading.value = true;
   try {
-    lanApi.value = await window.electron.ipcRenderer.invoke('music-api:set-lan', payload);
-    message.success(
-      payload.enabled
-        ? payload.adapters && payload.adapters.length
-          ? '局域网 API 已更新监听网卡'
-          : '局域网 API 已开启（全部网卡，含 IPv6）'
-        : '已恢复仅本机访问'
-    );
+    const result = await window.electron.ipcRenderer.invoke('music-api:set-lan', payload);
+    lanApi.value = result;
+    if (result?.error) {
+      // 主进程重启失败：返回了真实错误（如端口冲突），监听状态保持原样
+      message.error(`切换失败：${result.error}（原监听已停止，请重试或重启应用）`);
+    } else {
+      message.success(
+        payload.enabled
+          ? payload.adapters && payload.adapters.length
+            ? '局域网 API 已更新监听网卡'
+            : '局域网 API 已开启（全部网卡，含 IPv6）'
+          : '已恢复仅本机访问'
+      );
+    }
   } catch (error) {
     console.error('切换局域网 API 失败:', error);
     message.error('切换失败，请重启应用后重试');
@@ -210,6 +226,32 @@ const toggleLanApi = (val: boolean) => {
 
 const saveAdapters = (selected: Array<string | number>) => {
   applyLanApi({ enabled: true, adapters: selected.map(String) });
+};
+
+/** 配置弹窗 */
+const showLanApiModal = ref(false);
+const portInput = ref<number | null>(null);
+
+// 打开弹窗时用当前实际端口初始化输入框
+watch(showLanApiModal, (v) => {
+  if (v) portInput.value = lanApi.value.port || 30488;
+});
+
+const savePort = () => {
+  const port = Number(portInput.value);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    message.error('端口需为 1024 ~ 65535 的整数');
+    return;
+  }
+  if (port === lanApi.value.port) {
+    message.info('端口未变化');
+    return;
+  }
+  applyLanApi({
+    enabled: lanApi.value.lanApiEnabled,
+    adapters: lanApi.value.selectedAdapters,
+    port
+  });
 };
 
 onMounted(refreshLanApi);

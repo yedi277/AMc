@@ -58,6 +58,9 @@ function buildLocalFileResponse(
       headers: {
         'Content-Length': String(end - start + 1),
         'Accept-Ranges': 'bytes',
+        // 渲染层的 img 带 crossorigin=anonymous（n-image），以 CORS 模式加载；
+        // 无此头时封面会被 CORS 拦截（audio 无 crossorigin 不受影响）
+        'Access-Control-Allow-Origin': '*',
         ...(partial && { 'Content-Range': `bytes ${start}-${end}/${total}` })
       }
     }

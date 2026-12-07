@@ -143,7 +143,13 @@ class DiskCacheManager {
   }
 
   private getDefaultCacheDirectory(): string {
-    return path.join(app.getPath('userData'), CACHE_ROOT_DIR_NAME);
+    // 默认改为安装目录下 Cache（exe 同级），便于查找与清理；
+    // 取不到 exe 路径时回退 userData。已有用户的旧配置不受影响（ensureConfigDefaults 只在未设置时写入）
+    try {
+      return path.join(path.dirname(app.getPath('exe')), 'Cache');
+    } catch {
+      return path.join(app.getPath('userData'), CACHE_ROOT_DIR_NAME);
+    }
   }
 
   private normalizeCacheDirectory(directory: string): string {

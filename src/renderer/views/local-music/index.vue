@@ -287,6 +287,19 @@
                 >
                   {{ t('localMusic.downloaded') }}（{{ downloadStore.offlineList.length }}）
                 </button>
+                <!-- 已缓存歌曲（桌面端：磁盘缓存的歌曲统计） -->
+                <button
+                  v-if="isElectron"
+                  class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
+                  :class="
+                    downloadTab === 'cached'
+                      ? 'bg-primary text-white'
+                      : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+                  "
+                  @click="switchToCached"
+                >
+                  {{ t('localMusic.cached') }}（{{ cachedStats.musicFiles }}）
+                </button>
               </div>
               <button
                 class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800"
@@ -333,8 +346,39 @@
               </div>
             </div>
 
+            <!-- 已缓存歌曲（桌面端）：磁盘缓存概览 -->
+            <div
+              v-if="downloadTab === 'cached'"
+              class="px-4 py-6 text-xs text-neutral-500 dark:text-neutral-400"
+            >
+              <template v-if="cachedStats.enabled">
+                <div class="flex items-center justify-between py-1.5">
+                  <span>{{ t('localMusic.cachedCount') }}</span>
+                  <span class="text-neutral-800 dark:text-neutral-200">
+                    {{ cachedStats.musicFiles }} {{ t('localMusic.cachedSongsUnit') }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between py-1.5">
+                  <span>{{ t('localMusic.cachedSize') }}</span>
+                  <span class="text-neutral-800 dark:text-neutral-200">
+                    {{ formatBytes(cachedStats.musicSizeBytes) }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between py-1.5 gap-3">
+                  <span class="shrink-0">{{ t('localMusic.cachedDir') }}</span>
+                  <span class="truncate" :title="cachedStats.directory">
+                    {{ cachedStats.directory }}
+                  </span>
+                </div>
+                <p class="pt-3 leading-5">
+                  {{ t('localMusic.cachedHint') }}
+                </p>
+              </template>
+              <p v-else class="py-4 text-center">{{ t('localMusic.cachedDisabled') }}</p>
+            </div>
+
             <!-- 已下载 -->
-            <div v-else class="divide-y divide-neutral-100 dark:divide-white/5">
+            <div v-else-if="downloadTab === 'done'" class="divide-y divide-neutral-100 dark:divide-white/5">
               <p
                 v-if="downloadStore.offlineList.length === 0"
                 class="px-4 py-8 text-center text-xs text-neutral-400"
@@ -472,6 +516,7 @@ import { useI18n } from 'vue-i18n';
 
 import SongItem from '@/components/common/SongItem.vue';
 import { isCapacitorNative } from '@/services/offlineDownload';
+import { isElectron } from '@/utils';
 import {
   STORAGE_ROOT,
   MIN_AUDIO_FILE_SIZE,
@@ -509,7 +554,35 @@ const pickerDirs = ref<Array<{ name: string; path: string }>>([]);
 /** 下载管理面板是否显示 */
 const showDownloadPanel = ref(false);
 /** 下载管理页签 */
-const downloadTab = ref<'tasks' | 'done'>('tasks');
+const downloadTab = ref<'tasks' | 'done' | 'cached'>('tasks');
+/** 磁盘缓存统计（已缓存歌曲，桌面端） */
+const cachedStats = ref({
+  enabled: false,
+  directory: '',
+  musicFiles: 0,
+  musicSizeBytes: 0
+});
+
+/** 切到已缓存页签并刷新统计 */
+const switchToCached = (): void => {
+  downloadTab.value = 'cached';
+  refreshCachedStats();
+};
+
+const refreshCachedStats = async (): Promise<void> => {
+  if (!isElectron || !window.electron?.ipcRenderer) return;
+  try {
+    const stats = await window.electron.ipcRenderer.invoke('get-disk-cache-stats');
+    cachedStats.value = {
+      enabled: !!stats?.enabled,
+      directory: stats?.directory || '',
+      musicFiles: stats?.musicFiles || 0,
+      musicSizeBytes: stats?.musicSizeBytes || 0
+    };
+  } catch (error) {
+    console.error('获取缓存统计失败:', error);
+  }
+};
 /** 折叠的文件夹分组（路径集合） */
 const collapsedFolders = ref<Set<string>>(new Set());
 

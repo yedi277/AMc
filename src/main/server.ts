@@ -79,7 +79,43 @@ function resolveHosts(): string[] {
   return selected;
 }
 
-async function startMusicApi(): Promise<void> {
+/**
+ * 单地址启动并等待 listen 结果。
+ * serveNcmApi 的 promise 只覆盖服务构建阶段；app.listen 的端口冲突是
+ * 异步 'error' 事件，不会让 promise reject——必须显式监听，否则会变成
+ * 未处理事件（进程崩溃）且永远拿不到失败原因。
+ */
+function serveOnce(
+  host: string,
+  port: number
+): Promise<{ server?: import('http').Server; error?: string }> {
+  const server = require('netease-cloud-music-api-alger/server');
+  return server
+    .serveNcmApi({ port, host })
+    .then((inst: any) => {
+      const srv = inst?.server;
+      if (!srv) return { error: '服务实例创建失败' };
+      return new Promise<{ server?: import('http').Server; error?: string }>((resolve) => {
+        let settled = false;
+        const finish = (r: { server?: import('http').Server; error?: string }) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(r);
+        };
+        // 持久 error 处理：resolve 之后也拦住，防止未处理事件把进程带走
+        srv.on('error', (e: NodeJS.ErrnoException) => {
+          console.error(`MUSIC API server error (${host}:${port}):`, e.code || e.message);
+          finish({ error: e.code || e.message });
+        });
+        const timer = setTimeout(() => finish({ server: srv }), 3000);
+        srv.once('listening', () => finish({ server: srv }));
+      });
+    })
+    .catch((e: Error) => ({ error: e.message || '服务启动失败' }));
+}
+
+async function startMusicApi(): Promise<string | null> {
   console.log('MUSIC API STARTING...');
 
   const settings = store.get('set') as any;
@@ -104,27 +140,30 @@ async function startMusicApi(): Promise<void> {
   }
 
   const hosts = resolveHosts();
-  const server = require('netease-cloud-music-api-alger/server');
+  let lastError: string | null = null;
 
   for (const host of hosts) {
-    try {
-      const inst = await server.serveNcmApi({ port, host });
-      if (inst?.server) apiServers.push(inst.server);
+    const res = await serveOnce(host, port);
+    if (res.server) {
+      apiServers.push(res.server);
       console.log(`MUSIC API STARTED on ${host}:${port}`);
-    } catch (error) {
-      console.error(`MUSIC API 启动失败 (${host}:${port}):`, error);
-      // 全部网卡双栈监听失败时回退纯 IPv4
-      if (host === '::') {
-        try {
-          const fallback = await server.serveNcmApi({ port, host: '0.0.0.0' });
-          if (fallback?.server) apiServers.push(fallback.server);
-          console.log(`MUSIC API fallback on 0.0.0.0:${port}`);
-        } catch (e2) {
-          console.error(`MUSIC API IPv4 回退也失败:`, e2);
-        }
+      continue;
+    }
+    lastError = res.error || '未知错误';
+    console.error(`MUSIC API 启动失败 (${host}:${port}):`, res.error);
+    // 全部网卡双栈监听失败时回退纯 IPv4
+    if (host === '::') {
+      const fb = await serveOnce('0.0.0.0', port);
+      if (fb.server) {
+        apiServers.push(fb.server);
+        console.log(`MUSIC API fallback on 0.0.0.0:${port}`);
+      } else {
+        lastError = fb.error || lastError;
+        console.error(`MUSIC API IPv4 回退也失败:`, fb.error);
       }
     }
   }
+  return lastError;
 }
 
 function stopAllApiServers(): Promise<void> {
@@ -133,15 +172,20 @@ function stopAllApiServers(): Promise<void> {
   return new Promise((resolve) => {
     if (!servers.length) return resolve();
     let pending = servers.length;
+    const done = () => {
+      if (--pending === 0) resolve();
+    };
     for (const s of servers) {
       try {
-        s.close(() => {
-          if (--pending === 0) resolve();
-        });
+        // 立即断开存量连接，避免 close 回调被长连接拖住
+        (s as any).closeAllConnections?.();
+        s.close(done);
       } catch {
-        if (--pending === 0) resolve();
+        done();
       }
     }
+    // 兜底：close 回调可能因服务从未成功 listen 而不触发
+    setTimeout(resolve, 2000);
   });
 }
 
@@ -172,18 +216,48 @@ async function getMusicApiInfo(): Promise<{
 
 ipcMain.handle('music-api:get-info', async () => getMusicApiInfo());
 
-ipcMain.handle('music-api:set-lan', async (_event, payload: { enabled: boolean; adapters?: string[] }) => {
-  const settings = store.get('set') as any;
-  const adapters = Array.isArray(payload?.adapters)
-    ? payload.adapters.filter((a) => typeof a === 'string' && a)
-    : getSelectedAdapters();
-  store.set('set', { ...settings, lanApiEnabled: !!payload?.enabled, lanApiAdapters: adapters });
+ipcMain.handle(
+  'music-api:set-lan',
+  async (
+    _event,
+    payload: { enabled: boolean; adapters?: string[]; port?: number }
+  ) => {
+    try {
+      const settings = store.get('set') as any;
+      const adapters = Array.isArray(payload?.adapters)
+        ? payload.adapters.filter((a) => typeof a === 'string' && a)
+        : getSelectedAdapters();
 
-  // 动态重启: 关闭现有服务并按新地址重新监听（端口不变）
-  await stopAllApiServers();
-  await startMusicApi();
+      const update: Record<string, unknown> = {
+        ...settings,
+        lanApiEnabled: !!payload?.enabled,
+        lanApiAdapters: adapters
+      };
+      // 端口设置：合法范围内才接受
+      const portNum = Number(payload?.port);
+      if (Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535) {
+        update.musicApiPort = portNum;
+      }
+      store.set('set', update);
 
-  return getMusicApiInfo();
-});
+      // 动态重启: 关闭现有服务并按新配置重新监听
+      await stopAllApiServers();
+      const err = await startMusicApi();
+
+      const info = await getMusicApiInfo();
+      return err ? { ...info, error: err } : info;
+    } catch (e) {
+      console.error('music-api:set-lan 处理失败:', e);
+      const info = await getMusicApiInfo().catch(() => ({
+        lanApiEnabled: false,
+        port: 30488,
+        lanAddresses: [],
+        adapters: [],
+        selectedAdapters: []
+      }));
+      return { ...info, error: (e as Error)?.message || '切换失败' };
+    }
+  }
+);
 
 export { startMusicApi };

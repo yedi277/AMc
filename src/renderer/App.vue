@@ -157,6 +157,11 @@ onMounted(async () => {
       let lastBackPress = 0;
       const { message: backMessage } = createDiscreteApi(['message']);
       CapApp.addListener('backButton', () => {
+        // 自绘播放列表抽屉（非 naive-ui 弹层，下面的 overlay 检测不到）：优先关闭/隐藏
+        if (playerStore.playListDrawerVisible) {
+          playerStore.setPlayListDrawerVisible(false);
+          return;
+        }
         // 有弹层先派发 Escape 尝试关闭（naive-ui 弹层默认响应 esc）
         const overlay = document.querySelector('.n-modal, .n-drawer, .n-popover');
         if (overlay) {

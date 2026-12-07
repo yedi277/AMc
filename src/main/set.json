@@ -16,6 +16,8 @@
   "lanApiEnabled": false,
   "lanApiAdapters": [],
   "closeAction": "ask",
+  "autoLaunchEnabled": false,
+  "autoLaunchMode": "normal",
   "musicQuality": "higher",
   "lyricTranslationEngine": "none",
   "fontFamily": "system-ui",

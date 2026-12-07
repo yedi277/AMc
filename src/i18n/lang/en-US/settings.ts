@@ -239,6 +239,13 @@ export default {
       minimize: 'Minimize to Tray',
       close: 'Exit Directly'
     },
+    autoLaunch: 'Launch at Login',
+    autoLaunchDesc: 'Start the player automatically on system login, with a startup mode',
+    autoLaunchModes: {
+      normal: 'Normal window',
+      hidden: 'Silent (tray only)',
+      mini: 'Mini player'
+    },
     shortcut: 'Shortcut Settings',
     shortcutDesc: 'Customize global shortcuts',
     download: 'Download Management',

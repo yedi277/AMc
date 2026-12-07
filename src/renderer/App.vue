@@ -317,7 +317,17 @@ onMounted(async () => {
     // 冷启动：本次启动 argv 携带的音频文件 → 迷你播放器状态打开
     try {
       const pending = await window.electron.ipcRenderer.invoke('take-open-file-args');
-      if (pending?.length) openAudioFiles(pending, { mini: true });
+      if (pending?.length) {
+        openAudioFiles(pending, { mini: true });
+      } else if (window.api.getStartMode) {
+        // 开机自启 --mini：不带音频文件也直接进迷你播放器
+        const startMode = await window.api.getStartMode();
+        if (startMode === 'mini') {
+          setTimeout(() => {
+            window.api.miniWindow();
+          }, 600); // 等窗口完成初始化，避免启动瞬间闪大窗
+        }
+      }
     } catch {
       /* 主进程未注册时忽略 */
     }

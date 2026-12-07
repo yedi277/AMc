@@ -23,6 +23,8 @@ type SetConfig = {
   lanApiEnabled: boolean;
   lanApiAdapters: string[];
   closeAction: 'ask' | 'minimize' | 'close';
+  autoLaunchEnabled: boolean;
+  autoLaunchMode: 'normal' | 'hidden' | 'mini';
   musicQuality: string;
   fontFamily: string;
   fontScope: 'global' | 'lyric';

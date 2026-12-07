@@ -234,6 +234,13 @@ export default {
       minimize: '最小化到托盘',
       close: '直接退出'
     },
+    autoLaunch: '开机自启',
+    autoLaunchDesc: '系统登录时自动启动播放器，可指定启动形态',
+    autoLaunchModes: {
+      normal: '正常启动',
+      hidden: '静默启动（仅托盘）',
+      mini: '直接进入迷你播放器'
+    },
     shortcut: '快捷键设置',
     shortcutDesc: '自定义全局快捷键',
     download: '下载管理',

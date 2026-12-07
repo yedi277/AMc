@@ -12,6 +12,23 @@
     </setting-item>
 
     <setting-item
+      :title="t('settings.application.autoLaunch')"
+      :description="t('settings.application.autoLaunchDesc')"
+    >
+      <template #action>
+        <div class="flex items-center gap-3 max-md:flex-wrap">
+          <s-select
+            v-if="setData.autoLaunchEnabled"
+            v-model="setData.autoLaunchMode"
+            :options="autoLaunchModeOptions"
+            width="w-44 max-md:w-full"
+          />
+          <n-switch v-model:value="setData.autoLaunchEnabled" />
+        </div>
+      </template>
+    </setting-item>
+
+    <setting-item
       :title="t('settings.application.shortcut')"
       :description="t('settings.application.shortcutDesc')"
     >
@@ -108,6 +125,13 @@ const closeActionOptions = computed(() => [
   { label: t('settings.application.closeOptions.ask'), value: 'ask' },
   { label: t('settings.application.closeOptions.minimize'), value: 'minimize' },
   { label: t('settings.application.closeOptions.close'), value: 'close' }
+]);
+
+// ── 开机自启：配置走 setData（settings store → config.json），主进程监听变化实时写登录启动项 ──
+const autoLaunchModeOptions = computed(() => [
+  { label: t('settings.application.autoLaunchModes.normal'), value: 'normal' },
+  { label: t('settings.application.autoLaunchModes.hidden'), value: 'hidden' },
+  { label: t('settings.application.autoLaunchModes.mini'), value: 'mini' }
 ]);
 
 const selectDownloadPath = async () => {

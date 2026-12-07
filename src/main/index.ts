@@ -52,6 +52,7 @@ protocol.registerSchemesAsPrivileged([
 
 import type { Language } from '../i18n/main';
 import i18n from '../i18n/main';
+import { getStartModeFromArgv, initializeAutoLaunch, type AutoLaunchMode } from './modules/autoLaunch';
 import { loadLyricWindow } from './lyric';
 import { initializeCacheManager } from './modules/cache';
 import { initializeConfig } from './modules/config';
@@ -70,7 +71,7 @@ import { initializeShortcuts } from './modules/shortcuts';
 import { initializeTray, updateCurrentSong, updatePlayState, updateTrayMenu } from './modules/tray';
 import { setupUpdateHandlers } from './modules/update';
 import { initializeWebdav } from './modules/webdav';
-import { createMainWindow, initializeWindowManager, setAppQuitting } from './modules/window';
+import { createMainWindow, initializeWindowManager, setAppQuitting, setLaunchStartMode } from './modules/window';
 import { initWindowSizeManager } from './modules/window-size';
 import { startMusicApi } from './server';
 
@@ -114,6 +115,12 @@ function initialize(configStore: any) {
 
   // 初始化文件关联（注册表读写 IPC）
   initializeFileAssociations();
+
+  // 开机自启模块（同步登录启动项 + get-start-mode IPC）
+  initializeAutoLaunch();
+
+  // 本次启动形态（--hidden 静默到托盘 / --mini 直接迷你模式），窗口创建前告知窗口模块
+  setLaunchStartMode(getStartModeFromArgv() as AutoLaunchMode);
 
   // 文件关联冷启动：本次启动 argv 里带的音频文件，等渲染进程来取
   pendingOpenAudioFiles = extractAudioPaths(process.argv);

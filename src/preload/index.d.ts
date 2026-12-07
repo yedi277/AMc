@@ -17,6 +17,7 @@ interface API {
   miniTray: () => void;
   miniWindow: () => void;
   restore: () => void;
+  getStartMode: () => Promise<'normal' | 'hidden' | 'mini'>;
   restart: () => void;
   resizeWindow: (width: number, height: number) => void;
   resizeMiniWindow: (showPlaylist: boolean) => void;

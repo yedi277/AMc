@@ -33,6 +33,13 @@ const store = getSharedStore();
 let mainWindowInstance: BrowserWindow | null = null;
 let isPlaying = false;
 let isAppQuitting = false;
+// 本次启动形态：--hidden 自启时窗口不显示（仅托盘常驻）
+let launchStartMode: 'normal' | 'hidden' | 'mini' = 'normal';
+
+/** 由主入口在创建窗口前设置本次启动形态 */
+export function setLaunchStartMode(mode: 'normal' | 'hidden' | 'mini'): void {
+  launchStartMode = mode;
+}
 // 保存迷你模式前的窗口状态
 let preMiniModeState: WindowState = {
   width: DEFAULT_MAIN_WIDTH,
@@ -522,8 +529,10 @@ export function createMainWindow(icon: Electron.NativeImage): BrowserWindow {
       mainWindow.setSize(savedState.width, savedState.height, false);
     }
 
-    // 显示窗口
-    mainWindow.show();
+    // 显示窗口（--hidden 静默自启时不显示，应用常驻托盘）
+    if (launchStartMode !== 'hidden') {
+      mainWindow.show();
+    }
     syncMaximizedState();
     // 应用页面内容缩放
     applyContentZoom(mainWindow);

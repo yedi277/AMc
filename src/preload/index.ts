@@ -28,6 +28,9 @@ const api = {
   miniTray: () => ipcRenderer.send('mini-tray'),
   miniWindow: () => ipcRenderer.send('mini-window'),
   restore: () => ipcRenderer.send('restore-window'),
+  // 本次启动形态：'normal' | 'hidden' | 'mini'（开机自启 --mini 冷启动直接进迷你播放器）
+  getStartMode: () =>
+    ipcRenderer.invoke('get-start-mode') as Promise<'normal' | 'hidden' | 'mini'>,
   restart: () => ipcRenderer.send('restart'),
   resizeWindow: (width, height) => ipcRenderer.send('resize-window', width, height),
   resizeMiniWindow: (showPlaylist) => ipcRenderer.send('resize-mini-window', showPlaylist),

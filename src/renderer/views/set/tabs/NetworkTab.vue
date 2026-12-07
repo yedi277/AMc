@@ -38,7 +38,7 @@
 
     <setting-item
       title="局域网 API"
-      description="开启后内置的网易云 API 服务监听所选网卡，同一局域网内的设备可直接访问；关闭时仅本机可用。切换即时生效。默认全部网卡（含 IPv6），网卡 / IP / 端口等在「配置」里调整"
+      description="勾选网卡即启用：同一局域网内的设备访问所选地址即可调用接口；全部不勾选 = 不启用，仅本机可用。网卡 / IP / 端口在「配置」里调整"
     >
       <template #action>
         <div class="flex items-center gap-2">
@@ -82,7 +82,7 @@
         <!-- 网卡选择 -->
         <div>
           <p class="text-sm font-medium mb-2">
-            监听网卡（不勾选 = 全部网卡双栈监听，IPv4 与 IPv6 都可用）
+            监听网卡（勾选 = 启用并只监听所选网卡；全部不勾选 = 不启用，仅本机可用）
           </p>
           <n-checkbox-group
             :value="lanApi.selectedAdapters"
@@ -227,11 +227,7 @@ const applyLanApi = async (payload: { enabled: boolean; adapters?: string[]; por
       message.error(`切换失败：${result.error}（原监听已停止，请重试或重启应用）`);
     } else {
       message.success(
-        payload.enabled
-          ? payload.adapters && payload.adapters.length
-            ? '局域网 API 已更新监听网卡'
-            : '局域网 API 已开启（全部网卡，含 IPv6）'
-          : '已恢复仅本机访问'
+        payload.enabled ? '局域网 API 已启用，设备访问监听地址即可调用' : '已恢复仅本机访问'
       );
     }
   } catch (error) {
@@ -243,11 +239,17 @@ const applyLanApi = async (payload: { enabled: boolean; adapters?: string[]; por
 };
 
 const toggleLanApi = (val: boolean) => {
+  if (val && !lanApi.value.selectedAdapters.length) {
+    message.warning('请先在「配置」中勾选要监听的网卡，勾选后即启用');
+    return;
+  }
   applyLanApi({ enabled: val, adapters: lanApi.value.selectedAdapters });
 };
 
 const saveAdapters = (selected: Array<string | number>) => {
-  applyLanApi({ enabled: true, adapters: selected.map(String) });
+  const list = selected.map(String);
+  // 勾选网卡 = 启用；全部取消勾选 = 不启用（仅本机）
+  applyLanApi({ enabled: list.length > 0, adapters: list });
 };
 
 /** 配置弹窗 */

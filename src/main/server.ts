@@ -71,11 +71,10 @@ function listAdapters(): { name: string; address: string; family: 'IPv4' | 'IPv6
   return result;
 }
 
-/** 解析本次应监听的地址列表 */
+/** 解析本次应监听的地址列表（勾选网卡 = 启用；未勾选 = 仅本机） */
 function resolveHosts(): string[] {
-  if (!isLanApiEnabled()) return ['127.0.0.1'];
   const selected = getSelectedAdapters();
-  if (!selected.length) return ['::']; // 双栈: 同时覆盖 IPv4 与 IPv6 全部网卡
+  if (!isLanApiEnabled() || !selected.length) return ['127.0.0.1'];
   return selected;
 }
 
@@ -159,21 +158,9 @@ async function startMusicApi(): Promise<string | null> {
     }
     lastError = res.error || '未知错误';
     console.error(`MUSIC API 启动失败 (${host}:${port}):`, res.error);
-    // 全部网卡双栈监听失败时回退纯 IPv4
-    if (host === '::') {
-      const fb = await serveOnce('0.0.0.0', port);
-      if (fb.server) {
-        apiServers.push(fb.server);
-        startedCount++;
-        console.log(`MUSIC API fallback on 0.0.0.0:${port}`);
-      } else {
-        lastError = fb.error || lastError;
-        console.error(`MUSIC API IPv4 回退也失败:`, fb.error);
-      }
-    }
   }
-  // 关键：只要有一个监听成功就算成功（如 '::' 失败但 0.0.0.0 回退成功），
-  // 否则会出现「API 实际已在运行，界面却提示切换失败」的假报错
+  // 关键：只要有一个监听成功就算成功，否则返回最后一个错误，
+  // 避免出现「API 实际已在运行，界面却提示切换失败」的假报错
   return startedCount > 0 ? null : lastError;
 }
 
@@ -212,12 +199,13 @@ async function getMusicApiInfo(): Promise<{
   const port = settings?.musicApiPort || 30488;
   const adapters = listAdapters();
   const selected = getSelectedAdapters();
-  const lanAddresses =
-    isLanApiEnabled() && selected.length
-      ? [...selected]
-      : adapters.map((a) => `http://${a.address}:${port}`);
+  // 勾选网卡 = 启用；监听地址始终给出完整可访问 URL（IPv6 地址加方括号）
+  const lanEnabled = isLanApiEnabled() && selected.length > 0;
+  const lanAddresses = lanEnabled
+    ? selected.map((addr) => `http://${addr.includes(':') ? `[${addr}]` : addr}:${port}`)
+    : [`http://127.0.0.1:${port}`];
   return {
-    lanApiEnabled: isLanApiEnabled(),
+    lanApiEnabled: lanEnabled,
     port,
     lanAddresses,
     adapters,

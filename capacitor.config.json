@@ -3,7 +3,8 @@
   "appName": "AlgerMusicPlayer",
   "webDir": "src/renderer/dist",
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "backgroundColor": "#ffffff"
   },
   "server": {
     "androidScheme": "http"

@@ -12,7 +12,7 @@ import { promisify } from 'util';
 const execFileAsync = promisify(execFile);
 
 /** 关联的音频扩展名（与本地音乐扫描支持的格式一致，保证关联即可播） */
-const SUPPORTED_EXTS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac'] as const;
+const SUPPORTED_EXTS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac', '.ape', '.wma', '.opus'] as const;
 
 /** 本应用的 ProgId */
 const PROG_ID = 'AlgerMusicPlayer.Audio';

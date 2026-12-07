@@ -415,6 +415,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
+import { addBackHandler } from '@/utils/backHandler';
 import {
   allTime,
   artistList,
@@ -996,6 +997,7 @@ watch(
 
 // 组件卸载清理
 onBeforeUnmount(() => {
+  removeBackHandler();
   window.removeEventListener(LYRIC_CONFIG_CHANGE_EVENT, handleLyricConfigChange);
 
   if (autoScrollTimer.value) {
@@ -1078,6 +1080,19 @@ watch(
     }
   }
 );
+
+// 安卓物理返回键：优先关闭本组件内的自绘面板（全屏歌词 → 播放设置）
+const removeBackHandler = addBackHandler(() => {
+  if (showFullLyrics.value) {
+    showFullLyrics.value = false;
+    return true;
+  }
+  if (showPlayerSettings.value) {
+    showPlayerSettings.value = false;
+    return true;
+  }
+  return false;
+});
 
 // 加载保存的配置
 onMounted(() => {

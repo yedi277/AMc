@@ -57,7 +57,7 @@
             />
             <!-- 历史记录: 手动输入过的线路, 点击即选用 -->
             <div v-if="apiHistory.length" class="mt-2">
-              <p class="text-xs text-gray-400 mb-1.5">历史记录（点击选择）</p>
+              <p class="text-xs text-gray-400 mb-1.5">{{ t('settings.playback.apiLineHistory') }}</p>
               <div class="flex flex-col gap-1.5 items-start">
                 <div
                   v-for="h in apiHistory"
@@ -69,7 +69,7 @@
                   </s-btn>
                   <button
                     class="w-5 h-5 rounded-full flex items-center justify-center text-neutral-300 hover:text-red-500 shrink-0"
-                    title="删除该记录"
+                    :title="t('settings.playback.apiLineHistoryDelete')"
                     @click="removeHistoryLine(h)"
                   >
                     <i class="ri-close-line text-xs"></i>
@@ -94,10 +94,20 @@
       </setting-item>
 
       <!-- 环境诊断（排障用） -->
-      <setting-item title="环境诊断" description="查看当前 WebView 内核版本与音源安装状态">
+      <setting-item
+        :title="t('settings.playback.envDiag')"
+        :description="t('settings.playback.envDiagDesc')"
+      >
         <div class="text-xs text-gray-400 max-w-full break-all leading-5">
-          <div>内核：{{ engineLabel }}</div>
-          <div>已装插件：{{ pluginCount }} 个 / 已启用音源：{{ enabledCount }} 个</div>
+          <div>{{ t('settings.playback.envDiagEngine', { engine: engineLabel }) }}</div>
+          <div>
+            {{
+              t('settings.playback.envDiagPlugins', {
+                plugins: pluginCount,
+                sources: enabledCount
+              })
+            }}
+          </div>
         </div>
       </setting-item>
     </setting-section>
@@ -155,23 +165,25 @@ const apiLineKind = ref<ApiLineKind>(initialKind);
 const phpUrlInput = ref('');
 
 const customPlaceholder = computed(() =>
-  apiLineKind.value === 'custom' ? getCustomApiBase() || '输入自定义线路地址' : '输入自定义线路地址'
+  apiLineKind.value === 'custom'
+    ? getCustomApiBase() || t('settings.playback.apiLineCustomPlaceholder')
+    : t('settings.playback.apiLineCustomPlaceholder')
 );
 
 const apiLineButtons = [
-  { label: '默认网络线路', value: 'default' as const },
-  { label: '备用线路(Cloudflare)', value: 'backup' as const },
-  { label: '自定义线路', value: 'custom' as const }
+  { label: t('settings.playback.apiLineDefault'), value: 'default' as const },
+  { label: t('settings.playback.apiLineBackup'), value: 'backup' as const },
+  { label: t('settings.playback.apiLineCustom'), value: 'custom' as const }
 ];
 
 const lineKindLabel = computed(() => {
   switch (apiLineKind.value) {
     case 'backup':
-      return '当前：备用(Cloudflare)';
+      return t('settings.playback.apiLineCurrentBackup');
     case 'custom':
-      return '当前：自定义';
+      return t('settings.playback.apiLineCurrentCustom');
     default:
-      return '当前：默认网络线路';
+      return t('settings.playback.apiLineCurrentDefault');
   }
 });
 
@@ -182,18 +194,18 @@ const saveApiLine = () => {
     setCustomApiBase('');
     phpUrlInput.value = '';
     apiLineKind.value = 'default';
-    window.$message?.success('已恢复默认网络线路');
+    window.$message?.success(t('settings.playback.apiBaseCleared'));
     return;
   }
   if (apiLineType.value === 'backup') {
     setCustomApiBase(BACKUP_API_BASE, 'backup');
     apiLineKind.value = 'backup';
-    window.$message?.success('已切换备用线路(Cloudflare)，重新进入页面生效');
+    window.$message?.success(t('settings.playback.apiLineSwitchedBackup'));
     return;
   }
   const url = (phpUrlInput.value || '').trim();
   if (!/^https?:\/\//i.test(url)) {
-    window.$message?.error('地址需以 http:// 或 https:// 开头');
+    window.$message?.error(t('settings.playback.apiLineInvalidUrl'));
     return;
   }
   setCustomApiBase(url, 'custom');
@@ -201,7 +213,7 @@ const saveApiLine = () => {
   apiHistory.value = getCustomApiHistory();
   phpUrlInput.value = '';
   apiLineKind.value = 'custom';
-  window.$message?.success('自定义线路已保存，已立即生效');
+  window.$message?.success(t('settings.playback.apiLineSavedCustom'));
 };
 
 /** 线路输入历史（最近优先）；点击即选用该地址 */
@@ -212,7 +224,7 @@ const applyHistoryLine = (url: string): void => {
   setCustomApiBase(url, 'custom');
   apiLineType.value = 'custom';
   apiLineKind.value = 'custom';
-  window.$message?.success(`已选用：${url}`);
+  window.$message?.success(t('settings.playback.apiLineApplied', { url }));
 };
 
 const removeHistoryLine = (url: string): void => {
@@ -225,7 +237,7 @@ const resetApiBase = () => {
   phpUrlInput.value = '';
   apiLineType.value = 'default';
   apiLineKind.value = 'default';
-  window.$message?.success('已恢复默认网络线路');
+  window.$message?.success(t('settings.playback.apiBaseCleared'));
 };
 
 const musicSources = computed({
@@ -246,7 +258,7 @@ const engineLabel = computed(() => {
     const m = ua.match(/Chrome\/(\d+)/);
     return m ? `Chrome ${m[1]}` : ua.slice(0, 80);
   } catch {
-    return '未知';
+    return t('settings.playback.envDiagUnknown');
   }
 });
 

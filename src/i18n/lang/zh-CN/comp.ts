@@ -344,5 +344,7 @@ export default {
         japan: '日本'
       }
     }
-  }
+  },
+  pwaNewVersion: '发现新版本，点击刷新立即生效',
+  pwaRefresh: '刷新'
 };

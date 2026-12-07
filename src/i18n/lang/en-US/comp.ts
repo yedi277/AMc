@@ -352,5 +352,7 @@ export default {
         japan: 'Japan'
       }
     }
-  }
+  },
+  pwaNewVersion: 'New version available, refresh to apply',
+  pwaRefresh: 'Refresh'
 };

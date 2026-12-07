@@ -6,14 +6,15 @@ import { getMusicLrc } from '@/api/music';
 import { useMusicSourceRegistry } from '@/services/musicSource/registry';
 import { resolveSong } from '@/services/musicSource/resolver';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
-import {
-  cacheAudioFromUrl,
-  getAudioCachePlayableUrl,
-  isWebAudioCacheEnabled as audioCacheSwitchEnabled
-} from '@/services/webAudioCache';
 import { useSettingsStore } from '@/store';
 import type { ILyric, ILyricText, IWordData, SongResult } from '@/types/music';
-import { isElectron } from '@/utils';
+import {
+  getAudioCacheHitUrl,
+  getLyricFromCache,
+  resolveUrlWithDiskCache,
+  saveLyricToCache,
+  queueAudioCacheWrite
+} from '@/utils/platformCache';
 import { parseLyrics as parseYrcLyrics } from '@/utils/yrcParser';
 
 const { message } = createDiscreteApi(['message']);
@@ -43,23 +44,7 @@ const warnIfNoSourceConfigured = (): void => {
   }
 };
 
-// Web 端音频 Blob 缓存仅用于纯 Web 部署（Electron 有磁盘缓存、Capacitor 有原生缓存歌曲）
-const isWebAudioCacheEnabled = (): boolean => {
-  if (isElectron) return false;
-  try {
-    const cap = (window as any).Capacitor;
-    if (cap?.isNativePlatform?.()) return false; // 安卓原生走缓存歌曲
-  } catch {
-    /* 非 Capacitor 环境忽略 */
-  }
-  if (typeof window === 'undefined' || typeof Blob === 'undefined') return false;
-  // 缓存开关跟随设置（对应桌面端磁盘缓存开关）
-  try {
-    return audioCacheSwitchEnabled();
-  } catch {
-    return true;
-  }
-};
+// 三端缓存读写入口统一收敛到 platformCache（Electron 磁盘 / 安卓缓存歌曲 / Web Blob）
 
 type DiskCacheResolveResult = {
   url?: string;
@@ -79,39 +64,11 @@ const getSongArtistText = (songData: SongResult): string => {
   return '';
 };
 
-const resolveCachedPlaybackUrl = async (
-  url: string | null | undefined,
-  songData: SongResult
-): Promise<string | null | undefined> => {
-  if (!url || !isElectron || !/^https?:\/\//i.test(url)) {
-    return url;
-  }
-
-  try {
-    const result = (await window.electron.ipcRenderer.invoke('resolve-cached-music-url', {
-      songId: Number(songData.id),
-      source: songData.source,
-      url,
-      title: songData.name,
-      artist: getSongArtistText(songData)
-    })) as DiskCacheResolveResult;
-
-    if (result?.url) {
-      return result.url;
-    }
-  } catch (error) {
-    console.warn('解析缓存播放地址失败，回退到在线地址:', error);
-  }
-
-  return url;
-};
-
 /**
  * 获取歌曲播放URL（独立函数）
  *
- * 重构后唯一的编排：本地直通 → resolveSong（统一注册表按用户排序逐源
- * 尝试：自定义API/网易云官方/插件/GD/unblock 同一条链）→ 磁盘播放缓存。
- * 旧的「内联降级 + MusicParser 策略工厂」双轨编排已收敛进 resolver。
+ * 重构后唯一的编排：本地缓存命中（platformCache 三端统一）→ resolveSong
+ * （统一注册表按用户排序逐源尝试）→ 磁盘播放缓存（Electron）。
  */
 export const getSongUrl = async (
   id: string | number,
@@ -142,24 +99,16 @@ export const getSongUrl = async (
 
     if (songData.playMusicUrl) {
       if (isDownloaded) return songData.playMusicUrl;
-      return await resolveCachedPlaybackUrl(songData.playMusicUrl, songData);
+      return await resolveUrlWithDiskCache(songData.playMusicUrl, songData);
     }
 
-    // 离线优先（Capacitor 环境 + 离线开关开启 + 已下载）：直接播本地文件。
-    // isDownloaded=true 是下载用途，需要在线直链，跳过离线命中。
-    if (!isElectron && !isDownloaded) {
-      try {
-        const { useDownloadStore } = await import('@/store/modules/download');
-        const downloadStore = useDownloadStore();
-        const offlineRecord = downloadStore.findOffline(numericId);
-        if (offlineRecord) {
-          // LRU 触碰：记录最近播放时间（安卓缓存歌曲清理策略用）
-          downloadStore.touchOffline(numericId);
-          const { offlineDownloadEngine } = await import('@/services/offlineDownload');
-          return await offlineDownloadEngine.getPlayableUrl(offlineRecord.filename);
-        }
-      } catch {
-        /* 离线命中失败则走在线链路 */
+    // 本地缓存命中优先（Web Blob / 安卓缓存歌曲+LRU触碰；Electron 在拿到直链后处理）。
+    // isDownloaded=true 是下载用途，需要在线直链，跳过本地命中。
+    if (!isDownloaded) {
+      const localUrl = await getAudioCacheHitUrl(numericId);
+      if (localUrl) {
+        console.log(`[getSongUrl] 本地缓存命中: ${songData.name}(${numericId})`);
+        return localUrl;
       }
     }
 
@@ -180,15 +129,13 @@ export const getSongUrl = async (
       return { url: result.media.url, type: result.media.format, br: result.media.br } as any;
     }
     // Web 端：拿到在线直链后后台缓存音频 Blob（不阻塞播放，CORS 失败静默跳过）
-    if (isWebAudioCacheEnabled() && /^https?:\/\//i.test(result.media.url)) {
-      cacheAudioFromUrl(result.media.url, {
-        songId: numericId,
-        source: songData.source || '',
-        title: songData.name || '',
-        artist: getSongArtistText(songData)
-      }).catch(() => undefined);
-    }
-    return await resolveCachedPlaybackUrl(result.media.url, songData);
+    queueAudioCacheWrite(result.media.url, {
+      songId: numericId,
+      source: songData.source || '',
+      title: songData.name || '',
+      artist: getSongArtistText(songData)
+    });
+    return await resolveUrlWithDiskCache(result.media.url, songData);
   } catch (error) {
     if ((error as Error).message === 'Request cancelled') {
       throw error;
@@ -255,39 +202,15 @@ const parseLyrics = (lyricsString: string): { lyrics: ILyricText[]; times: numbe
 export const loadLrc = async (id: string | number): Promise<ILyric> => {
   try {
     const numericId = typeof id === 'string' ? parseInt(id, 10) : id;
-    let lyricData: any;
 
-    if (isElectron) {
-      try {
-        lyricData = await window.electron.ipcRenderer.invoke('get-cached-lyric', numericId);
-      } catch (error) {
-        console.warn('读取磁盘歌词缓存失败:', error);
-      }
-    } else {
-      // Web/安卓端：localStorage 歌词缓存（对应桌面端磁盘歌词缓存）
-      try {
-        const { getCachedLyricWeb } = await import('@/utils/webCache');
-        lyricData = getCachedLyricWeb(numericId);
-      } catch {
-        /* 缓存读取失败走在线 */
-      }
-    }
+    // 三端统一歌词缓存：Electron=主进程磁盘；安卓/Web=localStorage
+    let lyricData: any = await getLyricFromCache(numericId);
 
     if (!lyricData) {
       const { data } = await getMusicLrc(numericId);
       lyricData = data;
-
-      if (isElectron && lyricData) {
-        void window.electron.ipcRenderer
-          .invoke('cache-lyric', numericId, lyricData)
-          .catch((error) => console.warn('写入磁盘歌词缓存失败:', error));
-      } else if (lyricData) {
-        try {
-          const { setCachedLyricWeb } = await import('@/utils/webCache');
-          setCachedLyricWeb(numericId, lyricData);
-        } catch {
-          /* 缓存写入失败不影响播放 */
-        }
+      if (lyricData) {
+        saveLyricToCache(numericId, lyricData);
       }
     }
 

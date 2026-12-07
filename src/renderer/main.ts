@@ -39,9 +39,17 @@ if (
   'serviceWorker' in navigator
 ) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
-      console.warn('[PWA] Service Worker 注册失败:', error);
-    });
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((registration) => {
+        // 新 SW 接管页面时提示用户刷新（skipWaiting 已自动激活，差一次 reload）
+        import('@/utils/pwaUpdate').then(({ setupPwaUpdateHint }) => {
+          setupPwaUpdateHint(registration, (key) => i18n.global.t(key));
+        });
+      })
+      .catch((error) => {
+        console.warn('[PWA] Service Worker 注册失败:', error);
+      });
   });
 }
 

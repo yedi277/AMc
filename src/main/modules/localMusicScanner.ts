@@ -11,7 +11,17 @@ import * as path from 'path';
 import { extractLyricsText } from './downloadMetadata';
 
 /** 支持的音频文件格式 */
-const SUPPORTED_AUDIO_FORMATS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac'] as const;
+const SUPPORTED_AUDIO_FORMATS = [
+  '.mp3',
+  '.flac',
+  '.wav',
+  '.ogg',
+  '.m4a',
+  '.aac',
+  '.ape',
+  '.wma',
+  '.opus'
+] as const;
 const METADATA_PARSE_CONCURRENCY = Math.min(8, Math.max(2, os.cpus().length));
 const MAX_COVER_BYTES = 8 * 1024 * 1024;
 

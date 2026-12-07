@@ -25,6 +25,7 @@ import type { SongResult } from '@/types/music';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
 import { useSettingsStore } from '@/store/modules/settings';
 import { useUserStore } from '@/store/modules/user';
+import { consumeBack } from '@/utils/backHandler';
 import { isElectron, isLyricWindow } from '@/utils';
 import { checkLoginStatus } from '@/utils/auth';
 
@@ -157,12 +158,19 @@ onMounted(async () => {
       let lastBackPress = 0;
       const { message: backMessage } = createDiscreteApi(['message']);
       CapApp.addListener('backButton', () => {
-        // 自绘播放列表抽屉（非 naive-ui 弹层，下面的 overlay 检测不到）：优先关闭/隐藏
+        // 1) 自绘面板关闭回调栈（全屏歌词页/播放设置等组件注册的关闭逻辑）
+        if (consumeBack()) return;
+        // 2) 全屏播放页：返回退出全屏
+        if (playerStore.musicFull) {
+          playerStore.setMusicFull(false);
+          return;
+        }
+        // 3) 自绘播放列表抽屉（非 naive-ui 弹层，下面的 overlay 检测不到）：优先关闭/隐藏
         if (playerStore.playListDrawerVisible) {
           playerStore.setPlayListDrawerVisible(false);
           return;
         }
-        // 有弹层先派发 Escape 尝试关闭（naive-ui 弹层默认响应 esc）
+        // 4) 有弹层先派发 Escape 尝试关闭（naive-ui 弹层默认响应 esc）
         const overlay = document.querySelector('.n-modal, .n-drawer, .n-popover');
         if (overlay) {
           document.body.dispatchEvent(
@@ -202,19 +210,23 @@ onMounted(async () => {
   playerCoreStore.initAudioDeviceListener();
 
   // 音源体系统一迁移（幂等：LX 脚本入库、旧 key remap、初始化用户排序）
-  // 插件沙箱按需懒加载，无需启动预热
-  try {
-    const { migrateLegacyMusicSources } = await import('@/services/musicSource/migration');
-    migrateLegacyMusicSources();
-    // 预置音源播种必须在迁移之后执行（迁移会重写 enabledMusicSources，
-    // 先播种会被覆盖；v3 播种同时负责把预置插件与内置源写进启用集合）
-    const { seedPresetMusicSources } = await import('@/services/musicSource/seedPresets');
-    seedPresetMusicSources().catch((error: unknown) => {
-      console.warn('[预设音源] 播种异常:', error);
-    });
-  } catch (error) {
-    console.error('[App] 音源迁移失败:', error);
-  }
+  // 插件沙箱按需懒加载，无需启动预热。
+  // 延迟到空闲时段执行：与首帧渲染无依赖关系，不占启动关键路径（安卓冷启动白屏优化）
+  const migrateSources = async () => {
+    try {
+      const { migrateLegacyMusicSources } = await import('@/services/musicSource/migration');
+      migrateLegacyMusicSources();
+      // 预置音源播种必须在迁移之后执行（迁移会重写 enabledMusicSources，
+      // 先播种会被覆盖；v3 播种同时负责把预置插件与内置源写进启用集合）
+      const { seedPresetMusicSources } = await import('@/services/musicSource/seedPresets');
+      seedPresetMusicSources().catch((error: unknown) => {
+        console.warn('[预设音源] 播种异常:', error);
+      });
+    } catch (error) {
+      console.error('[App] 音源迁移失败:', error);
+    }
+  };
+  (window as any).requestIdleCallback?.(migrateSources) ?? setTimeout(migrateSources, 200);
 
   // 如果有正在播放的音乐，则初始化音频监听器
   if (playerStore.playMusic && playerStore.playMusic.id) {

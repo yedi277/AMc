@@ -187,9 +187,9 @@ const cacheDirectoryText = computed(() => {
     return setData.value.diskCacheDir || t('settings.system.cacheDirectoryDesc');
   }
   if (isCapacitorNative) {
-    return 'Download/Music/cache（缓存歌曲，歌词与图片存应用本地存储）';
+    return t('settings.system.cacheDirectoryAndroid');
   }
-  return '浏览器本地存储（IndexedDB + Cache API，无需手动选择目录）';
+  return t('settings.system.cacheDirectoryWeb');
 });
 
 const cleanupPolicyOptions = computed(() => [

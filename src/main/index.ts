@@ -161,7 +161,7 @@ function initialize(configStore: any) {
 const isSingleInstance = app.requestSingleInstanceLock();
 
 // ── 文件关联打开：从 argv 提取音频文件路径 ─────────────────────────
-const OPEN_AUDIO_EXTS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac'] as const;
+const OPEN_AUDIO_EXTS = ['.mp3', '.flac', '.wav', '.ogg', '.m4a', '.aac', '.ape', '.wma', '.opus'] as const;
 
 /** 从启动参数中提取存在的音频文件路径 */
 const extractAudioPaths = (argv: string[]): string[] => {

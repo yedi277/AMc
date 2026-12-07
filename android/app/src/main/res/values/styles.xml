@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 启动屏消失后到 WebView 首帧前的窗口背景兜底为白色，消除灰色/黑块闪烁 -->
+        <item name="android:windowBackground">#ffffff</item>
     </style>
 
 

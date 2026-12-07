@@ -240,7 +240,11 @@ onMounted(async () => {
 
     // ── 文件关联：「用 AlgerMusicPlayer 播放」音频文件 ──
     // 注册表关联后，双击/右键打开音频文件会带路径启动应用（首启动或第二实例）
-    const openAudioFiles = async (paths: string[]): Promise<void> => {
+    // opts.mini=true：冷启动场景——以迷你播放器状态打开（不跳主界面）
+    const openAudioFiles = async (
+      paths: string[],
+      opts?: { mini?: boolean }
+    ): Promise<void> => {
       if (!paths?.length) return;
       const { toSongResult } = await import('@/utils/localMusicUtils');
       const { useLocalMusicStore } = await import('@/store/modules/localMusic');
@@ -277,8 +281,15 @@ onMounted(async () => {
             playerStore.playList.push(s);
           }
         }
-        // 跳转本地音乐页，方便用户看到刚打开的歌曲
-        router.push('/local-music');
+        if (opts?.mini) {
+          // 冷启动关联打开：直接进入迷你播放器状态（主进程缩窗 + navigate('/mini')）
+          setTimeout(() => {
+            window.api.miniWindow();
+          }, 600); // 等窗口完成初始化，避免启动瞬间闪大窗
+        } else {
+          // 应用已运行：跳转本地音乐页，方便用户看到刚打开的歌曲
+          router.push('/local-music');
+        }
       } catch (error) {
         console.error('[App] 文件关联打开播放失败:', error);
       }
@@ -286,10 +297,10 @@ onMounted(async () => {
     window.electron.ipcRenderer.on('open-audio-file', (_event, files: string[]) => {
       openAudioFiles(files);
     });
-    // 冷启动：本次启动 argv 携带的音频文件
+    // 冷启动：本次启动 argv 携带的音频文件 → 迷你播放器状态打开
     try {
       const pending = await window.electron.ipcRenderer.invoke('take-open-file-args');
-      if (pending?.length) openAudioFiles(pending);
+      if (pending?.length) openAudioFiles(pending, { mini: true });
     } catch {
       /* 主进程未注册时忽略 */
     }

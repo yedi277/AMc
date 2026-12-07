@@ -7,16 +7,24 @@ import { getSetData, isElectron, isMobile } from '.';
 let setData: any = null;
 
 // 本地线路探测: 站点目录存在 api.php 时自动切换本地 PHP API, 否则走默认线路
-const DEFAULT_API_BASE = import.meta.env.VITE_API as string;
+// 线路模型(2026-12-07): 默认线路 = 网络线路(PHP API); Cloudflare 降为备用线路
+const NETWORK_API_BASE = 'http://d.527733.xyz:8000/music/api.php';
+const BACKUP_API_BASE = import.meta.env.VITE_API as string;
+// https 页面无法请求 http 接口(浏览器混合内容拦截), 此时默认走 Cloudflare 备用
+const getDefaultApiBase = (): string =>
+  typeof location !== 'undefined' && location.protocol === 'https:'
+    ? BACKUP_API_BASE
+    : NETWORK_API_BASE;
 let detectedApiBase: string | null = null;
 let apiDetectPromise: Promise<string> | null = null;
 
 // 用户自定义 API 线路: 音源设置里手动写入, 地址可读写(显示实际地址, 可编辑改写)
 const CUSTOM_API_KEY = 'custom-api-base';
-// 线路类型标记: php=PHP版 / custom=其他自定义地址 (local 已废弃, 读取时当作未设置)
+// 线路类型标记: backup=备用(Cloudflare) / custom=其他自定义地址
+// (旧 php 标记读取时视为默认: 网络线路已成为默认线路)
 const CUSTOM_KIND_KEY = 'custom-api-kind';
 
-export type CustomApiKind = 'php' | 'custom';
+export type CustomApiKind = 'backup' | 'custom';
 export type ApiLineKind = 'default' | CustomApiKind;
 
 export const getCustomApiBase = (): string => {
@@ -44,18 +52,20 @@ export const setCustomApiBase = (url: string, kind: CustomApiKind = 'custom'): v
   }
 };
 
-/** 当前线路类型（用于设置页状态显示：默认 / 网络(PHP) / 自定义） */
+/** 当前线路类型（用于设置页状态显示：默认网络 / 备用(Cloudflare) / 自定义） */
 export const getApiLineKind = (): ApiLineKind => {
   if (!getCustomApiBase()) return 'default';
   try {
     const k = (localStorage.getItem(CUSTOM_KIND_KEY) || '').trim();
-    if (k === 'php' || k === 'custom') return k;
+    // 旧 php 标记迁移: 网络线路已成为默认线路, 原 PHP 地址与默认一致
+    if (k === 'php') return 'default';
+    if (k === 'backup' || k === 'custom') return k;
   } catch {
     // 忽略
   }
   // 无标记或旧 local 标记时按地址特征兜底判断
   const base = getCustomApiBase();
-  if (/api\.php/i.test(base)) return 'php';
+  if (/api\.php/i.test(base)) return 'default';
   return 'custom';
 };
 
@@ -70,7 +80,7 @@ async function detectLocalApi(): Promise<string> {
   } catch {
     // 探测失败 → 默认线路
   }
-  return DEFAULT_API_BASE;
+  return getDefaultApiBase();
 }
 
 const getApiBase = (): string => {
@@ -86,7 +96,7 @@ const getApiBase = (): string => {
     });
   }
   // 探测完成前先用默认线路, 探测成功后自动切换
-  return DEFAULT_API_BASE;
+  return getDefaultApiBase();
 };
 
 // 模块加载即开始探测

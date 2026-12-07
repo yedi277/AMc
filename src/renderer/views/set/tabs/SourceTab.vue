@@ -29,7 +29,7 @@
         </div>
       </setting-item>
 
-      <!-- API 线路（非 Electron）：默认线路 / 网络线路(PHP)，地址可读写 -->
+      <!-- API 线路（非 Electron）：默认网络线路 / 备用线路(Cloudflare) / 自定义 -->
       <setting-item
         v-if="!isElectron"
         :title="t('settings.playback.apiBase')"
@@ -47,11 +47,11 @@
             </s-btn>
           </div>
 
-          <!-- 网络线路(PHP): 只写不读, 不回显不显示示例 -->
-          <div v-if="apiLineType === 'php'" class="mt-2">
+          <!-- 自定义线路: 只写不读, 不回显不显示示例 -->
+          <div v-if="apiLineType === 'custom'" class="mt-2">
             <n-input
               v-model:value="phpUrlInput"
-              placeholder="输入网络线路地址"
+              placeholder="输入自定义线路地址"
               clearable
               @keyup.enter="saveApiLine"
             />
@@ -118,32 +118,30 @@ declare const __ADDR_ECHO__: boolean;
 const addrEcho = typeof __ADDR_ECHO__ !== 'undefined' ? __ADDR_ECHO__ : false;
 const showMusicSourcesModal = ref(false);
 
-// API 线路: 两种类型按钮切换(默认/网络PHP)
-// 地址栏: 专用版(__ADDR_ECHO__ 构建标记)可读——显示当前实际地址; 正常版只写不读
-const DEFAULT_PHP_URL = 'http://d.527733.xyz:8000/music/api.php';
+// API 线路: 默认=网络线路(PHP API), 备用=Cloudflare, 自定义=手写地址
+// 2026-12-07 起默认线路由 Cloudflare 换为网络线路; https 页面因混合内容限制自动走备用
+const BACKUP_API_BASE = import.meta.env.VITE_API as string;
 
+// 旧版「本地API」线路已废弃; 旧 php 标记在 getApiLineKind 里迁移为默认
 let initialKind: ApiLineKind = getApiLineKind();
-// 旧版「本地API」线路已废弃: 读取到非 php 的自定义标记时自动作废回默认
-if (initialKind === 'custom') {
-  setCustomApiBase('');
-  initialKind = 'default';
-}
-const apiLineType = ref<'default' | 'php'>(initialKind === 'default' ? 'default' : 'php');
+const apiLineType = ref<'default' | 'backup' | 'custom'>(initialKind);
 const apiLineKind = ref<ApiLineKind>(initialKind);
-const phpUrlInput = ref(addrEcho ? getCustomApiBase() || DEFAULT_PHP_URL : '');
+const phpUrlInput = ref(addrEcho ? getCustomApiBase() : '');
 
 const apiLineButtons = [
-  { label: '默认线路', value: 'default' as const },
-  { label: '网络线路(PHP)', value: 'php' as const }
+  { label: '默认网络线路', value: 'default' as const },
+  { label: '备用线路(Cloudflare)', value: 'backup' as const },
+  { label: '自定义线路', value: 'custom' as const }
 ];
 
 const lineKindLabel = computed(() => {
   switch (apiLineKind.value) {
-    case 'php':
+    case 'backup':
+      return '当前：备用(Cloudflare)';
     case 'custom':
-      return '当前：网络(PHP)';
+      return '当前：自定义';
     default:
-      return '当前：默认';
+      return '当前：默认网络线路';
   }
 });
 
@@ -154,27 +152,33 @@ const saveApiLine = () => {
     setCustomApiBase('');
     phpUrlInput.value = '';
     apiLineKind.value = 'default';
-    window.$message?.success('已恢复默认线路（Cloudflare）');
+    window.$message?.success('已恢复默认网络线路');
     return;
   }
-  const url = (phpUrlInput.value || '').trim() || DEFAULT_PHP_URL;
+  if (apiLineType.value === 'backup') {
+    setCustomApiBase(BACKUP_API_BASE, 'backup');
+    apiLineKind.value = 'backup';
+    window.$message?.success('已切换备用线路(Cloudflare)，重新进入页面生效');
+    return;
+  }
+  const url = (phpUrlInput.value || '').trim();
   if (!/^https?:\/\//i.test(url)) {
     window.$message?.error('地址需以 http:// 或 https:// 开头');
     return;
   }
-  setCustomApiBase(url, 'php');
+  setCustomApiBase(url, 'custom');
   if (addrEcho) phpUrlInput.value = url;
   else phpUrlInput.value = '';
-  apiLineKind.value = 'php';
-  window.$message?.success('网络线路已保存，重新进入页面生效');
+  apiLineKind.value = 'custom';
+  window.$message?.success('自定义线路已保存，重新进入页面生效');
 };
 
 const resetApiBase = () => {
   setCustomApiBase('');
-  phpUrlInput.value = addrEcho ? DEFAULT_PHP_URL : '';
+  phpUrlInput.value = '';
   apiLineType.value = 'default';
   apiLineKind.value = 'default';
-  window.$message?.success('已恢复默认线路（Cloudflare）');
+  window.$message?.success('已恢复默认网络线路');
 };
 
 const musicSources = computed({

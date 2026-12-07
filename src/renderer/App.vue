@@ -240,37 +240,45 @@ onMounted(async () => {
 
     // ── 文件关联：「用 AlgerMusicPlayer 播放」音频文件 ──
     // 注册表关联后，双击/右键打开音频文件会带路径启动应用（首启动或第二实例）
-    const hashPath = (p: string): string => {
-      let hash = 0;
-      for (let i = 0; i < p.length; i++) {
-        hash = ((hash << 5) - hash + p.charCodeAt(i)) | 0;
-      }
-      return (hash >>> 0).toString(16);
-    };
     const openAudioFiles = async (paths: string[]): Promise<void> => {
       if (!paths?.length) return;
       const { toSongResult } = await import('@/utils/localMusicUtils');
-      const songs: SongResult[] = [];
+      const { useLocalMusicStore } = await import('@/store/modules/localMusic');
+      const localMusicStore = useLocalMusicStore();
+      const metas: Record<string, any>[] = [];
       for (const p of paths) {
         try {
           const meta = await window.electron.ipcRenderer.invoke('scan-single-audio-file', p);
           if (!meta || meta.error || !meta.filePath) continue;
-          songs.push(toSongResult({ ...meta, id: hashPath(p) } as any));
+          metas.push(meta);
         } catch {
           continue; // 单个文件解析失败不影响其余
         }
       }
+      if (!metas.length) return;
+      // 入库（pinned 不被扫描清理）+ 加入「默认分组」
+      let entries: any[] = [];
+      try {
+        entries = await localMusicStore.addExternalEntries(metas);
+      } catch (error) {
+        console.error('[App] 文件关联歌曲入库失败:', error);
+        // 入库失败不影响播放，用元数据临时构造
+        entries = metas.map((m) => ({ ...m, id: m.filePath }));
+      }
+      const songs: SongResult[] = entries.map((entry) => toSongResult(entry as any));
       if (!songs.length) return;
       try {
         await playerStore.setPlay(songs[0]);
         playerStore.setPlayMusic(true);
         playerStore.setIsPlay(true);
-        for (const s of songs.slice(1)) {
+        // 全部歌曲加入播放列表（第一首由 setPlay 处理，这里补去重兜底）
+        for (const s of songs) {
           if (!playerStore.playList.some((x) => String(x.id) === String(s.id))) {
             playerStore.playList.push(s);
           }
         }
-        router.push('/');
+        // 跳转本地音乐页，方便用户看到刚打开的歌曲
+        router.push('/local-music');
       } catch (error) {
         console.error('[App] 文件关联打开播放失败:', error);
       }

@@ -22,7 +22,11 @@ const IS_NATIVE = !IS_ELECTRON && Capacitor.isNativePlatform();
  */
 export function resolveLocalUrl(url: string | undefined | null): string {
   if (!url || !url.startsWith('local://')) return url || '';
-  if (IS_ELECTRON) return url;
+  if (IS_ELECTRON) {
+    // 兼容旧持久化数据：盘符冒号曾被编码成 %3A，Chromium 媒体管线会拒绝该形态，
+    // 统一还原成裸冒号（主进程协议处理器两种形态都能解析）
+    return url.replace(/^(local:\/\/\/)([a-zA-Z])%3a/i, '$1$2:');
+  }
   if (!IS_NATIVE) return url;
   try {
     // local:/// 后是按段 encodeURIComponent 的路径，还原成绝对路径

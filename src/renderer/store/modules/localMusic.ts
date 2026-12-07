@@ -380,8 +380,9 @@ export const useLocalMusicStore = defineStore(
         // 4. 清理：从 IndexedDB 移除磁盘上不存在的条目
         //   - 目录枚举失败的文件夹跳过，其文件未被枚举并不代表已删除（#713）
         //   - 不属于任何已配置文件夹的历史残留条目直接删除（#742）
+        //   - 外部加入的条目（pinned，如文件关联打开的歌）不受扫描清理影响
         for (const [filePath, entry] of cachedMap) {
-          if (diskFilePaths.has(filePath) || isUnderUnreadableFolder(filePath)) {
+          if (diskFilePaths.has(filePath) || isUnderUnreadableFolder(filePath) || entry.pinned) {
             continue;
           }
           await localDB.deleteData(LOCAL_MUSIC_STORE, entry.id);
@@ -497,6 +498,45 @@ export const useLocalMusicStore = defineStore(
       return id;
     }
 
+    /**
+     * 外部加入歌曲（文件关联「用本应用打开」等场景）：
+     * 解析元数据 → 写库并标记 pinned（扫描清理不删）→ 自动加入「默认分组」
+     * @returns 实际入库的条目列表（已存在的按已存条目返回）
+     */
+    async function addExternalEntries(metas: Array<Record<string, any>>): Promise<LocalMusicEntry[]> {
+      const result: LocalMusicEntry[] = [];
+      const localDB = await getDB();
+
+      // 确保「默认分组」存在（被删过则重建）
+      const DEFAULT_GROUP_ID = 'group-default';
+      let defaultGroup = customGroups.value.find((g) => g.id === DEFAULT_GROUP_ID);
+      if (!defaultGroup) {
+        defaultGroup = { id: DEFAULT_GROUP_ID, name: '默认分组', songs: [] };
+        customGroups.value.push(defaultGroup);
+      }
+
+      for (const meta of metas) {
+        if (!meta?.filePath) continue;
+        const existing = musicList.value.find((entry) => entry.filePath === meta.filePath);
+        if (existing) {
+          result.push(existing);
+        } else {
+          const entry: LocalMusicEntry = {
+            ...(meta as any),
+            id: generateId(meta.filePath),
+            pinned: true
+          };
+          await localDB.saveData(LOCAL_MUSIC_STORE, entry);
+          musicList.value.push(entry);
+          result.push(entry);
+        }
+        if (!defaultGroup.songs.includes(meta.filePath)) {
+          defaultGroup.songs.push(meta.filePath);
+        }
+      }
+      return result;
+    }
+
     /** 重命名分组 */
     function renameCustomGroup(id: string, name: string): void {
       const trimmed = (name || '').trim();
@@ -542,6 +582,7 @@ export const useLocalMusicStore = defineStore(
       loadFromCache,
       removeEntry,
       clearCache,
+      addExternalEntries,
       addCustomGroup,
       renameCustomGroup,
       deleteCustomGroup,

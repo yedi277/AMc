@@ -76,16 +76,26 @@ export function initializeFileManager() {
   // 中的 registerSchemesAsPrivileged，让 audio 元素能从 http(s) 页面跨协议加载本地文件
   protocol.handle('local', async (request) => {
     try {
-      // local:///<absolute-path>
-      let filePath = decodeURIComponent(request.url.replace(/^local:\/\/\/?/, ''));
+      // ⚠️ Chromium 对 standard 协议做 URL 规范化：local:///C:/a/b.mp3 会被
+      // 解析成 local://c/a/b.mp3（盘符变 host、小写、冒号被吃掉）。
+      // 因此 request.url 可能是三种形态，都要还原成真实绝对路径：
+      //   1. local:///C:/a/b.mp3（未规范化三斜杠） → '/C:/a/b.mp3'
+      //   2. local://C:/a/b.mp3                    → 'C:/a/b.mp3'
+      //   3. local://c/a/b.mp3（规范化后）         → 'c/a/b.mp3' → 'C:/a/b.mp3'
+      let filePath = decodeURIComponent(request.url.replace(/^local:\/\//i, ''));
 
-      // Windows: 协议解析后可能是 /C:/...，去掉前导斜杠
+      // 形态 1: '/C:/...' 去掉前导斜杠
       if (/^\/[a-zA-Z]:\//.test(filePath)) {
         filePath = filePath.slice(1);
       }
 
-      // macOS/Linux 上去掉前导斜杠后会丢失绝对路径标识，这里补回
-      if (process.platform !== 'win32' && !filePath.startsWith('/')) {
+      if (/^[a-zA-Z]:\//.test(filePath)) {
+        // 形态 2: 已带盘符冒号
+      } else if (/^[a-z]\//i.test(filePath) && process.platform === 'win32') {
+        // 形态 3: 规范化产物（单字母 host = 盘符）→ 重建 'C:/...'
+        filePath = filePath[0].toUpperCase() + ':/' + filePath.slice(2);
+      } else if (process.platform !== 'win32' && !filePath.startsWith('/')) {
+        // macOS/Linux 上去掉前导斜杠后会丢失绝对路径标识，这里补回
         filePath = '/' + filePath;
       }
 
@@ -93,7 +103,7 @@ export function initializeFileManager() {
 
       const stat = await fs.promises.stat(filePath).catch(() => null);
       if (!stat?.isFile()) {
-        console.error('File not found:', filePath);
+        console.error('File not found:', filePath, '| url:', request.url);
         return new Response(null, { status: 404 });
       }
 

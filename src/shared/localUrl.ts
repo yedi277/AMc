@@ -22,5 +22,9 @@
 export function filePathToLocalUrl(absPath: string): string {
   const normalized = absPath.replace(/\\/g, '/');
   const encoded = normalized.split('/').map(encodeURIComponent).join('/');
-  return `local:///${encoded}`;
+  // ⚠️ 盘符冒号必须保持裸 ':'（不能编码成 %3A）：Chromium 对 standard 协议的
+  // 媒体管线（audio + WebAudio EQ 路由）会拒绝 %3A 形态——canonical 后 host 为空、
+  // origin 判定失败，报 "Media load rejected by URL safety check"。
+  // 裸 C: 会被规范化为 host 'c'（local://c/Users/...），主进程协议处理器已适配该形态。
+  return `local:///${encoded.replace(/^([a-zA-Z])%3A/, '$1:')}`;
 }

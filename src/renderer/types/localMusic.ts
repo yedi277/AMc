@@ -41,4 +41,6 @@ export type LocalMusicMeta = {
 export type LocalMusicEntry = LocalMusicMeta & {
   /** 使用 filePath 的 hash 作为唯一 ID */
   id: string;
+  /** 外部加入的条目（文件关联打开等）：不受扫描清理影响 */
+  pinned?: boolean;
 };

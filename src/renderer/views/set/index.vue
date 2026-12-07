@@ -44,10 +44,6 @@
           <source-tab />
         </div>
 
-        <div v-show="currentSection === 'cache'" class="animate-fade-in">
-          <cache-tab />
-        </div>
-
         <div v-show="currentSection === 'application'" class="animate-fade-in">
           <application-tab />
         </div>
@@ -82,7 +78,6 @@ import { createDefaultAppUpdateState } from '../../../shared/appUpdate';
 import { SETTINGS_DATA_KEY, SETTINGS_DIALOG_KEY, SETTINGS_MESSAGE_KEY } from './keys';
 import ApplicationTab from './tabs/ApplicationTab.vue';
 import BasicTab from './tabs/BasicTab.vue';
-import CacheTab from './tabs/CacheTab.vue';
 import NetworkTab from './tabs/NetworkTab.vue';
 import PlaybackTab from './tabs/PlaybackTab.vue';
 import SourceTab from './tabs/SourceTab.vue';
@@ -144,7 +139,6 @@ const settingSections: SettingSectionConfig[] = [
   { id: 'basic' },
   { id: 'playback' },
   { id: 'source' },
-  { id: 'cache', webOnly: true },
   { id: 'application', electron: true },
   { id: 'network', electron: true },
   // 系统管理（磁盘缓存）三端通用：安卓/Web 走渲染端缓存实现
@@ -159,8 +153,7 @@ const navSections = computed(() => {
     )
     .map((section) => ({
       id: section.id,
-      // 缓存分类仅中文（用户要求只保留中文）
-      title: section.id === 'cache' ? '缓存' : t(`settings.sections.${section.id}`)
+      title: t(`settings.sections.${section.id}`)
     }));
 });
 

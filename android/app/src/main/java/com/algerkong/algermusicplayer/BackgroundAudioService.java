@@ -40,12 +40,14 @@ public class BackgroundAudioService extends Service {
     private MediaSessionCompat mediaSession;
     /** JS 层是否已推送过歌曲信息（决定通知是否用 MediaStyle 带控制按钮） */
     private static volatile boolean sHasMetadata = false;
-    private static volatile boolean sPlaying = false;
     /** 缓存的歌曲文本信息（重建元数据用） */
     private static volatile String sTitle = "";
     private static volatile String sArtist = "";
     private static volatile String sAlbum = "";
     private static volatile long sDurationMs = 0;
+    /** 缓存的最近播放状态（服务重启/晚启时补推用） */
+    private static volatile boolean sPlaying = false;
+    private static volatile long sLastPositionMs = 0;
     /** JS 控制事件回传通道（由 BackgroundAudioPlugin.load() 注入） */
     private static volatile BackgroundAudioPlugin sPlugin;
     /** 服务实例引用（notifyMetadata/notifyPlaybackState 静态入口用） */
@@ -144,6 +146,20 @@ public class BackgroundAudioService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundWithNotification();
+
+        // 时序兜底：首次播放时 JS 先拉服务、立即推元数据，而 startForegroundService
+        // 异步，notifyMetadata 到达时服务尚未 onCreate 只能缓存文本被跳过。
+        // 若不在启动后补推，第一首歌的媒体卡丢失（表现为第二首歌才出现）
+        if (sHasMetadata && mediaSession != null) {
+            try {
+                applyMetadata();
+                applyPlaybackState(sPlaying, sLastPositionMs);
+                refreshNotification();
+                Log.d(TAG, "服务启动补推缓存媒体状态: title=" + sTitle + " playing=" + sPlaying);
+            } catch (Exception ignored) {
+                Log.e(TAG, "服务启动补推缓存媒体状态失败", ignored);
+            }
+        }
 
         // 部分唤醒锁：防止 CPU 休眠导致音频中断（不点亮屏幕）
         if (wakeLock == null) {
@@ -258,6 +274,9 @@ public class BackgroundAudioService extends Service {
     /** JS 推送播放状态：playing / positionMs / durationMs */
     public static void notifyPlaybackState(boolean playing, long positionMs, long durationMs) {
         sPlaying = playing;
+        if (positionMs > 0) {
+            sLastPositionMs = positionMs;
+        }
         Log.d(TAG, "notifyPlaybackState: playing=" + playing + " pos=" + positionMs);
         BackgroundAudioService self = selfInstance;
         if (self == null || self.mediaSession == null) {
@@ -266,21 +285,7 @@ public class BackgroundAudioService extends Service {
             return;
         }
         try {
-            long actions = PlaybackStateCompat.ACTION_PLAY
-                    | PlaybackStateCompat.ACTION_PAUSE
-                    | PlaybackStateCompat.ACTION_PLAY_PAUSE
-                    | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-                    | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-                    | PlaybackStateCompat.ACTION_SEEK_TO;
-            PlaybackStateCompat.Builder ps = new PlaybackStateCompat.Builder()
-                    .setActions(actions)
-                    .setState(
-                            playing
-                                    ? PlaybackStateCompat.STATE_PLAYING
-                                    : PlaybackStateCompat.STATE_PAUSED,
-                            positionMs,
-                            playing ? 1f : 0f);
-            self.mediaSession.setPlaybackState(ps.build());
+            self.applyPlaybackState(playing, positionMs);
             // 播放状态推送时同步修正歌曲时长（audio.duration 就绪后最准确）
             if (durationMs > 0 && durationMs != sDurationMs) {
                 sDurationMs = durationMs;
@@ -290,6 +295,26 @@ public class BackgroundAudioService extends Service {
         } catch (Exception ignored) {
             // 媒体会话异常不影响播放
         }
+    }
+
+    /** 构建并应用到媒体会话的播放状态（notifyPlaybackState 与服务启动补推共用） */
+    private void applyPlaybackState(boolean playing, long positionMs) {
+        if (mediaSession == null) return;
+        long actions = PlaybackStateCompat.ACTION_PLAY
+                | PlaybackStateCompat.ACTION_PAUSE
+                | PlaybackStateCompat.ACTION_PLAY_PAUSE
+                | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackStateCompat.ACTION_SEEK_TO;
+        PlaybackStateCompat.Builder ps = new PlaybackStateCompat.Builder()
+                .setActions(actions)
+                .setState(
+                        playing
+                                ? PlaybackStateCompat.STATE_PLAYING
+                                : PlaybackStateCompat.STATE_PAUSED,
+                        positionMs,
+                        playing ? 1f : 0f);
+        mediaSession.setPlaybackState(ps.build());
     }
 
     private void refreshNotification() {

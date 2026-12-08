@@ -92,6 +92,8 @@ public class BackgroundAudioPlugin extends Plugin {
     /**
      * JS 推送播放状态到原生媒体会话（正常版）：
      * playing / positionMs / durationMs，耳机播放暂停键按此状态切换。
+     * 任何状态推送都确保服务运行：激进 ROM 会杀前台服务，服务死亡后 JS 不知道，
+     * 此处靠下一次播放/暂停操作把服务救活（onStartCommand 会补推缓存元数据恢复媒体卡）。
      */
     @PluginMethod
     public void updatePlaybackState(PluginCall call) {
@@ -99,7 +101,7 @@ public class BackgroundAudioPlugin extends Plugin {
         Double positionMs = call.getDouble("positionMs");
         Double durationMs = call.getDouble("durationMs");
         android.util.Log.d("AMP-Media", "plugin.updatePlaybackState 收到: playing=" + playing);
-        if (Boolean.TRUE.equals(playing) && !BackgroundAudioService.isRunning()) {
+        if (!BackgroundAudioService.isRunning()) {
             startServiceInternal();
         }
         BackgroundAudioService.notifyPlaybackState(

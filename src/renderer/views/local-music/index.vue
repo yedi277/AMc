@@ -67,7 +67,7 @@
                     ? 'bg-primary/10 text-primary'
                     : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400'
                 "
-                @click="showDownloadPanel = !showDownloadPanel"
+                @click="toggleDownloadPanel"
               >
                 <i class="ri-download-cloud-2-line text-lg" />
               </button>
@@ -94,19 +94,15 @@
                 />
               </button>
 
-              <!-- 添加文件夹按钮 -->
+              <!-- 文件夹管理按钮（添加文件夹在管理面板内，工具栏只留一个入口） -->
               <button
-                class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
-                @click="handleAddFolder"
-              >
-                <i class="ri-folder-add-line text-lg" />
-              </button>
-
-              <!-- 文件夹管理按钮 -->
-              <button
-                v-if="localMusicStore.folderPaths.length > 0"
-                class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
-                @click="showFolderManager = !showFolderManager"
+                class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center transition-all"
+                :class="
+                  showFolderManager
+                    ? 'bg-primary/10 text-primary'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+                "
+                @click="toggleFolderManager"
               >
                 <i class="ri-folder-settings-line text-lg" />
               </button>
@@ -193,7 +189,7 @@
               class="flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-900"
             >
               <span class="text-sm font-medium text-neutral-700 dark:text-neutral-300">{{
-                t('localMusic.removeFolder')
+                t('localMusic.folderManage')
               }}</span>
               <button
                 class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800"
@@ -202,6 +198,16 @@
                 <i class="ri-close-line"></i>
               </button>
             </div>
+
+            <!-- 添加文件夹（原工具栏按钮，收进管理面板） -->
+            <button
+              class="w-full flex items-center gap-3 px-4 py-3.5 text-left text-primary hover:bg-primary/5 transition-colors"
+              @click="handleAddFolder"
+            >
+              <i class="ri-folder-add-line text-lg flex-shrink-0" />
+              <span class="text-sm font-medium">{{ t('localMusic.addFolder') }}</span>
+            </button>
+
             <div class="divide-y divide-neutral-100 dark:divide-white/5">
               <div
                 v-for="folder in localMusicStore.folderPaths"
@@ -332,6 +338,7 @@
               {{ t('localMusic.allSongs') }}
             </button>
             <button
+              v-if="doneList.length > 0"
               class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
               :class="
                 activeSection === 'downloaded'
@@ -343,6 +350,7 @@
               {{ t('localMusic.downloaded') }}（{{ doneList.length }}）
             </button>
             <button
+              v-if="cachedCount > 0"
               class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
               :class="
                 activeSection === 'cached'
@@ -531,24 +539,11 @@
 
         <!-- 歌曲列表 -->
         <section class="list-section page-padding-x mt-6">
-          <!-- 已下载：固定分组（原下载面板页签，现为页面内的一节） -->
+          <!-- 已下载：固定分组（行样式与「已缓存」保持一致） -->
           <div
             v-if="activeSection === 'downloaded'"
             class="divide-y divide-neutral-100 dark:divide-white/5"
           >
-            <!-- 桌面端：顶部工具行（打开下载文件夹） -->
-            <div v-if="isElectron" class="flex items-center justify-between px-1 pb-2">
-              <span class="text-[11px] text-neutral-400">
-                {{ t('localMusic.doneCountTip', { n: doneList.length }) }}
-              </span>
-              <button
-                class="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                @click="openDownloadsFolder"
-              >
-                <i class="ri-folder-open-line text-sm"></i>
-                {{ t('localMusic.openDownloadFolder') }}
-              </button>
-            </div>
             <p v-if="doneList.length === 0" class="py-16 text-center text-xs text-neutral-400">
               {{ t('localMusic.noDownloaded') }}
             </p>
@@ -559,19 +554,19 @@
             >
               <!-- 封面：点击播放 -->
               <div
-                class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900"
+                class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center"
                 @click="handlePlayDownloaded(record)"
               >
+                <i
+                  v-if="!record.picUrl"
+                  class="ri-music-2-line text-lg text-neutral-400"
+                ></i>
                 <img
-                  v-if="record.picUrl"
+                  v-else
                   :src="record.picUrl"
-                  class="w-full h-full object-cover"
+                  class="absolute inset-0 w-full h-full object-cover"
                   @error="onImgError"
                 />
-                <i
-                  v-else
-                  class="ri-music-2-line absolute inset-0 flex items-center justify-center text-neutral-400"
-                ></i>
               </div>
 
               <div class="flex-1 min-w-0">
@@ -583,20 +578,38 @@
               </div>
 
               <div class="flex items-center gap-1 shrink-0">
+                <!-- 删除 -->
                 <button
-                  class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                  @click="handlePlayDownloaded(record)"
-                >
-                  <i class="ri-play-fill"></i>
-                </button>
-                <button
-                  class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10"
+                  class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                  :title="t('common.delete')"
                   @click="handleDeleteDownloaded(record)"
                 >
                   <i class="ri-delete-bin-line text-sm"></i>
                 </button>
+                <!-- 播放 -->
+                <button
+                  class="w-8 h-8 rounded-full flex items-center justify-center bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-primary hover:text-white transition-colors"
+                  :title="t('localMusic.cachedPlay')"
+                  @click="handlePlayDownloaded(record)"
+                >
+                  <i class="ri-play-fill"></i>
+                </button>
               </div>
             </div>
+            <p
+              v-if="doneList.length > 0"
+              class="py-3 text-[11px] text-neutral-400 leading-5 flex items-center justify-between gap-3"
+            >
+              <span>{{ t('localMusic.doneCountTip', { n: doneList.length }) }}</span>
+              <button
+                v-if="isElectron"
+                class="flex items-center gap-1 shrink-0 px-2 py-1 rounded-full text-[11px] text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                @click="openDownloadsFolder"
+              >
+                <i class="ri-folder-open-line text-sm"></i>
+                {{ t('localMusic.openDownloadFolder') }}
+              </button>
+            </p>
           </div>
 
           <!-- 已缓存：固定分组（桌面磁盘缓存 / 安卓缓存歌曲 / Web 音频缓存） -->
@@ -833,10 +846,24 @@ const headerSummary = computed(() => {
   return t('localMusic.songCount', { count: filteredList.value.length });
 });
 
+/** 下载管理面板开关：与文件夹管理互斥 */
+const toggleDownloadPanel = (): void => {
+  const next = !showDownloadPanel.value;
+  showDownloadPanel.value = next;
+  if (next) showFolderManager.value = false;
+};
+
 /** 切回全部歌曲视图 */
 const selectLocalSection = (): void => {
   activeSection.value = 'local';
   activeGroupId.value = '';
+};
+
+/** 文件夹管理面板（含「添加文件夹」入口）开关：与下载管理互斥，避免两块面板叠在一起 */
+const toggleFolderManager = (): void => {
+  const next = !showFolderManager.value;
+  showFolderManager.value = next;
+  if (next) showDownloadPanel.value = false;
 };
 
 /** 切到「已下载」分组（刷新下载记录） */
@@ -1614,6 +1641,15 @@ const playGroup = async (g: { id: string; name: string; songs: string[] }): Prom
   playerStore.setPlayMusic(true);
   playerStore.setIsPlay(true);
 };
+
+/**
+ * 已下载 / 已缓存为空时默认隐藏分组入口：
+ * 若当前正停在这个分组（例如删掉最后一首），自动退回「全部歌曲」，避免看到空页。
+ */
+watch([doneList, cachedCount], ([downloaded, cached]) => {
+  if (activeSection.value === 'downloaded' && downloaded.length === 0) selectLocalSection();
+  else if (activeSection.value === 'cached' && cached === 0) selectLocalSection();
+});
 
 // ==================== Lifecycle ====================
 onMounted(async () => {

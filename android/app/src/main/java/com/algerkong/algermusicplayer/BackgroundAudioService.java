@@ -13,6 +13,7 @@ import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
@@ -31,6 +32,7 @@ public class BackgroundAudioService extends Service {
 
     private static final String CHANNEL_ID = "background_audio";
     private static final int NOTIFICATION_ID = 10086;
+    private static final String TAG = "AMP-Media";
 
     private PowerManager.WakeLock wakeLock;
 
@@ -120,13 +122,22 @@ public class BackgroundAudioService extends Service {
                     emitControl("seek", pos);
                 }
             });
-            // 耳机媒体键（KEYCODE_MEDIA_*）经 MediaButtonReceiver 路由到本会话
-            mediaSession.setMediaButtonReceiver(
-                    androidx.media.session.MediaButtonReceiver.buildMediaButtonPendingIntent(
-                            this, PlaybackStateCompat.ACTION_PLAY_PAUSE));
             mediaSession.setActive(true);
+            Log.d(TAG, "MediaSession 初始化成功");
         } catch (Exception e) {
             mediaSession = null;
+            Log.e(TAG, "MediaSession 初始化失败", e);
+        }
+        try {
+            // 耳机媒体键（KEYCODE_MEDIA_*）经 MediaButtonReceiver 路由到本会话。
+            // 独立容错：个别 ROM 上该步骤失败不应拖垮媒体会话本体
+            if (mediaSession != null) {
+                mediaSession.setMediaButtonReceiver(
+                        androidx.media.session.MediaButtonReceiver.buildMediaButtonPendingIntent(
+                                this, PlaybackStateCompat.ACTION_PLAY_PAUSE));
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setMediaButtonReceiver 失败（线控可能不可用）", e);
         }
     }
 
@@ -153,11 +164,16 @@ public class BackgroundAudioService extends Service {
 
     private void startForegroundWithNotification() {
         Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            Log.d(TAG, "前台服务通知已发布: hasMetadata=" + sHasMetadata);
+        } catch (Exception e) {
+            Log.e(TAG, "startForeground 失败", e);
         }
     }
 
@@ -209,12 +225,19 @@ public class BackgroundAudioService extends Service {
         sArtist = artist == null ? "" : artist;
         sAlbum = album == null ? "" : album;
         sDurationMs = durationMs;
+        Log.d(TAG, "notifyMetadata 收到: title=" + sTitle + " self=" + (selfInstance != null));
         BackgroundAudioService self = selfInstance;
-        if (self == null || self.mediaSession == null) return;
+        if (self == null || self.mediaSession == null) {
+            Log.w(TAG, "notifyMetadata 跳过: self=" + (self != null)
+                    + " mediaSession=" + (self != null ? self.mediaSession : "无服务实例"));
+            return;
+        }
         try {
             self.applyMetadata();
             self.refreshNotification();
+            Log.d(TAG, "元数据已应用并刷新通知");
         } catch (Exception ignored) {
+            Log.e(TAG, "应用元数据异常", ignored);
             // 媒体会话异常不影响播放
         }
     }
@@ -235,8 +258,13 @@ public class BackgroundAudioService extends Service {
     /** JS 推送播放状态：playing / positionMs / durationMs */
     public static void notifyPlaybackState(boolean playing, long positionMs, long durationMs) {
         sPlaying = playing;
+        Log.d(TAG, "notifyPlaybackState: playing=" + playing + " pos=" + positionMs);
         BackgroundAudioService self = selfInstance;
-        if (self == null || self.mediaSession == null) return;
+        if (self == null || self.mediaSession == null) {
+            Log.w(TAG, "notifyPlaybackState 跳过: self=" + (self != null)
+                    + " mediaSession=" + (self != null ? self.mediaSession : "无服务实例"));
+            return;
+        }
         try {
             long actions = PlaybackStateCompat.ACTION_PLAY
                     | PlaybackStateCompat.ACTION_PAUSE

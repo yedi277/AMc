@@ -78,6 +78,7 @@ public class BackgroundAudioPlugin extends Plugin {
         String artist = call.getString("artist");
         String album = call.getString("album");
         Double durationMs = call.getDouble("durationMs");
+        android.util.Log.d("AMP-Media", "plugin.updateMetadata 收到: " + title);
         // 未开启前台服务时自动拉起：媒体会话必须挂在运行中的服务上
         if (!BackgroundAudioService.isRunning()) {
             startServiceInternal();
@@ -97,6 +98,7 @@ public class BackgroundAudioPlugin extends Plugin {
         Boolean playing = call.getBoolean("playing");
         Double positionMs = call.getDouble("positionMs");
         Double durationMs = call.getDouble("durationMs");
+        android.util.Log.d("AMP-Media", "plugin.updatePlaybackState 收到: playing=" + playing);
         if (Boolean.TRUE.equals(playing) && !BackgroundAudioService.isRunning()) {
             startServiceInternal();
         }

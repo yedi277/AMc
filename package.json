@@ -244,6 +244,8 @@
       "node_modules/**",
       "!node_modules/@capacitor/**",
       "!node_modules/native-run/**",
+      "!node_modules/netease-cloud-music-api-alger/public/docs/**",
+      "!node_modules/netease-cloud-music-api-alger/public/audio_match_demo/**",
       "!node_modules/**/{*.md,*.map,LICENSE,*.markdown,*.ts}",
       "!node_modules/**/{test,tests,__tests__,docs,doc,examples,example,coverage,.github,.vscode,.idea,.bin}/**",
       "!android/**",
@@ -253,6 +255,7 @@
       "!scripts/**",
       "!build/**"
     ],
+    "afterPack": "scripts/after-pack.cjs",
     "compression": "maximum",
     "electronLanguages": [
       "zh-CN",

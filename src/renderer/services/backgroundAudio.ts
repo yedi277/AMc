@@ -82,6 +82,7 @@ export const requestBatteryExemption = (): void => {
 /**
  * 推送歌曲信息到原生媒体会话。
  * 调用后：系统媒体通知显示歌曲信息，耳机/蓝牙线控可用。
+ * 同时缓存到 localStorage，供「媒体卡片常驻」在下次启动时恢复显示。
  */
 export const updateNativeMediaMetadata = (meta: {
   title: string;
@@ -92,6 +93,8 @@ export const updateNativeMediaMetadata = (meta: {
   if (!isCapacitorNative) return;
   try {
     getPlugin()?.updateMetadata(meta);
+    lastMeta = { ...meta };
+    saveLastMetaToStorage();
   } catch (error) {
     console.error('推送媒体元数据失败:', error);
   }
@@ -108,6 +111,12 @@ export const updateNativeMediaPlaybackState = (state: {
 }): void => {
   if (!isCapacitorNative) return;
   try {
+    lastPlaying = state.playing === true;
+    // audio.duration 就绪后时长最准确，回写缓存供常驻恢复使用
+    if (lastMeta && state.durationMs && state.durationMs > 0) {
+      lastMeta.durationMs = state.durationMs;
+      saveLastMetaToStorage();
+    }
     getPlugin()?.updatePlaybackState(state);
   } catch (error) {
     console.error('推送媒体播放状态失败:', error);
@@ -135,5 +144,109 @@ export const addNativeMediaControlListener = (
   } catch (error) {
     console.error('注册媒体控制监听失败:', error);
     return () => {};
+  }
+};
+
+// ==================== 媒体卡片常驻（模式 B） ====================
+
+/** 常驻卡片元数据缓存键（localStorage） */
+const MEDIA_CARD_META_KEY = 'amp_media_card_meta';
+
+interface MediaCardMeta {
+  title: string;
+  artist: string;
+  album: string;
+  durationMs?: number;
+}
+
+/** 会话内缓存：最近一次推送的歌曲信息与播放状态 */
+let lastMeta: MediaCardMeta | null = null;
+let lastPlaying = false;
+
+const saveLastMetaToStorage = (): void => {
+  try {
+    if (lastMeta && lastMeta.title) {
+      localStorage.setItem(MEDIA_CARD_META_KEY, JSON.stringify(lastMeta));
+    }
+  } catch (error) {
+    console.error('缓存媒体卡片元数据失败:', error);
+  }
+};
+
+const loadLastMetaFromStorage = (): MediaCardMeta | null => {
+  try {
+    const raw = localStorage.getItem(MEDIA_CARD_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as MediaCardMeta;
+    if (parsed && typeof parsed.title === 'string' && parsed.title) return parsed;
+  } catch (error) {
+    console.error('读取媒体卡片元数据失败:', error);
+  }
+  return null;
+};
+
+/**
+ * 媒体卡片常驻开关（设置页调用）。
+ * 开启：立即拉起服务并按最近歌曲恢复媒体卡（暂停态，可点播放续播）；
+ * 关闭：仅在未播放时停掉服务移除卡片（播放中保留，避免打断）。
+ */
+export const setMediaCardKeepAlive = (enabled: boolean): void => {
+  if (!isCapacitorNative) return;
+  try {
+    if (enabled) {
+      const meta = lastMeta || loadLastMetaFromStorage();
+      if (meta) {
+        enableBackgroundAudio();
+        getPlugin()?.updateMetadata({
+          title: meta.title,
+          artist: meta.artist || '',
+          album: meta.album || '',
+          durationMs: meta.durationMs
+        });
+        getPlugin()?.updatePlaybackState({
+          playing: lastPlaying,
+          positionMs: 0,
+          durationMs: meta.durationMs
+        });
+      }
+      // 无历史歌曲时不拉服务：等首次播放自然出现
+    } else if (!lastPlaying) {
+      disableBackgroundAudio();
+    }
+  } catch (error) {
+    console.error('切换媒体卡片常驻失败:', error);
+  }
+};
+
+/**
+ * App 启动时恢复常驻媒体卡（AppLayout onMounted 调用）：
+ * 开关开启且有历史歌曲时，按上次歌曲恢复媒体卡（暂停态），
+ * 系统媒体面板/锁屏控件立即可用，点播放续播当前列表。
+ */
+export const restoreMediaCardOnStartup = (): void => {
+  if (!isCapacitorNative) return;
+  try {
+    // 直接读 localStorage 持久化的设置（APK 端 setData 落盘在 appSettings），
+    // 避免 store → router → views → services 的循环依赖
+    const saved = JSON.parse(localStorage.getItem('appSettings') || '{}');
+    if (saved?.mediaCardKeepAlive !== true) return;
+
+    const meta = loadLastMetaFromStorage();
+    if (!meta) return;
+
+    enableBackgroundAudio();
+    getPlugin()?.updateMetadata({
+      title: meta.title,
+      artist: meta.artist || '',
+      album: meta.album || '',
+      durationMs: meta.durationMs
+    });
+    getPlugin()?.updatePlaybackState({
+      playing: false,
+      positionMs: 0,
+      durationMs: meta.durationMs
+    });
+  } catch (error) {
+    console.error('恢复常驻媒体卡片失败:', error);
   }
 };

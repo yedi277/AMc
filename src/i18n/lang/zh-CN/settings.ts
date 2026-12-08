@@ -130,6 +130,8 @@ export default {
     offlineDownloadDesc: '开启后歌曲菜单与播放条出现下载按钮，歌曲保存到本机，无网络也能播放（默认关闭）',
     backgroundPlay: '后台播放',
     backgroundPlayDesc: '开启后锁屏/黑屏时音乐继续播放（顶部通知栏会显示常驻提示）',
+    mediaCardKeepAlive: '媒体卡片常驻',
+    mediaCardKeepAliveDesc: '开启后启动应用即恢复上次播放歌曲的系统媒体卡片（暂停态），可直接续播；关闭则仅在播放时显示',
     apiBase: 'API 线路',
     apiBaseDesc: '音乐接口服务器地址。默认线路失效时在此写入新地址立即生效；出于安全考虑已保存的地址不显示，只能重新写入覆盖',
     apiBasePlaceholder: '输入新 API 地址（https://...）',

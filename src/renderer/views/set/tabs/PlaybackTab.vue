@@ -87,6 +87,21 @@
         </n-switch>
       </setting-item>
 
+      <!-- 媒体卡片常驻（Capacitor App 环境）：默认关闭，开启后启动即恢复上次歌曲的媒体卡 -->
+      <setting-item
+        v-if="isBackgroundAudioSupported()"
+        :title="t('settings.playback.mediaCardKeepAlive')"
+        :description="t('settings.playback.mediaCardKeepAliveDesc')"
+      >
+        <n-switch
+          :value="setData.mediaCardKeepAlive === true"
+          @update:value="handleMediaCardKeepAliveChange"
+        >
+          <template #checked>{{ t('common.on') }}</template>
+          <template #unchecked>{{ t('common.off') }}</template>
+        </n-switch>
+      </setting-item>
+
       <setting-item
         v-if="isElectron"
         :title="t('settings.playback.audioDevice')"
@@ -127,7 +142,8 @@ import {
   disableBackgroundAudio,
   enableBackgroundAudio,
   isBackgroundAudioSupported,
-  requestBatteryExemption
+  requestBatteryExemption,
+  setMediaCardKeepAlive
 } from '@/services/backgroundAudio';
 import { isElectron } from '@/utils';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig, writeLyricConfig } from '@/utils/lyricConfig';
@@ -188,6 +204,13 @@ const handleBackgroundPlayChange = (value: boolean) => {
   } else {
     disableBackgroundAudio();
   }
+};
+
+// 媒体卡片常驻开关：开启立即按最近歌曲恢复媒体卡（暂停态可续播），
+// 关闭时未播放则移除卡片，播放中保留不打断
+const handleMediaCardKeepAliveChange = (value: boolean) => {
+  setData.value.mediaCardKeepAlive = value;
+  setMediaCardKeepAlive(value);
 };
 
 const singleSongPlayModeOptions = computed(() => [

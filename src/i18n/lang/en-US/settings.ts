@@ -136,6 +136,9 @@ export default {
     offlineDownloadDesc: 'When enabled, a download button appears in song menus and the play bar. Songs are saved on the device for offline playback (off by default)',
     backgroundPlay: 'Background Playback',
     backgroundPlayDesc: 'Keep music playing when the screen is off or locked (shows a persistent notification)',
+    mediaCardKeepAlive: 'Persistent Media Card',
+    mediaCardKeepAliveDesc:
+      'When enabled, the system media card shows the last played song (paused) right after the app starts, ready to resume; when disabled, it only appears during playback',
     apiBase: 'API Endpoint',
     apiBaseDesc: 'Music API server address. If the default server fails, write a new address here and it takes effect immediately. For security, the saved address is never shown and can only be overwritten',
     apiBasePlaceholder: 'Enter new API address (https://...)',

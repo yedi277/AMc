@@ -65,6 +65,7 @@ import UpdateModal from '@/components/common/UpdateModal.vue';
 import SleepTimerTop from '@/components/player/SleepTimerTop.vue';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
+import { restoreMediaCardOnStartup } from '@/services/backgroundAudio';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
@@ -126,6 +127,8 @@ onMounted(() => {
 
   // 后台服务不再启动时预拉起：播放时 updatePlaybackState/updateMetadata 会自动拉起，
   // 否则未播放也常驻「后台播放」通知（用户要求去掉）；设置页开关打开时才即时拉起
+  // 「媒体卡片常驻」开启时例外：启动即按上次歌曲恢复媒体卡（暂停态，可续播）
+  restoreMediaCardOnStartup();
 
   // Mini 模式下点了"添加到歌单"会记录歌曲并恢复主窗口，这里接力打开抽屉（#504）
   const pendingSongId = localStorage.getItem('pendingAddToPlaylistSongId');

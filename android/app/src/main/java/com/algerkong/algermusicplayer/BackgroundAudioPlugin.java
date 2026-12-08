@@ -1,10 +1,16 @@
 package com.algerkong.algermusicplayer;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -34,6 +40,7 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @PluginMethod
     public void enable(PluginCall call) {
+        requestNotificationPermissionIfNeeded();
         Intent intent = new Intent(getContext(), BackgroundAudioService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(intent);
@@ -41,6 +48,18 @@ public class BackgroundAudioPlugin extends Plugin {
             getContext().startService(intent);
         }
         call.resolve();
+    }
+
+    /** Android 13+ 通知运行时权限：未授权则弹系统授权框（媒体通知/锁屏控件依赖）。 */
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        Activity activity = bridge != null ? bridge.getActivity() : null;
+        if (activity == null || activity.isFinishing()) return;
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                    activity, new String[] {Manifest.permission.POST_NOTIFICATIONS}, 2001);
+        }
     }
 
     @PluginMethod

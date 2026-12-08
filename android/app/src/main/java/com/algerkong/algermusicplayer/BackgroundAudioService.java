@@ -34,6 +34,15 @@ public class BackgroundAudioService extends Service {
     private static final int NOTIFICATION_ID = 10086;
     private static final String TAG = "AMP-Media";
 
+    /**
+     * 通知按钮动作：用 PendingIntent.getService 直达本服务。
+     * 不再走 androidx MediaButtonReceiver 广播链路——那条链路在部分 ROM
+     * （如海信 A5Pro）上会拉起/回收进程，表现为「点通知按钮 App 被关掉」。
+     */
+    public static final String ACTION_TOGGLE = "com.algerkong.algermusicplayer.MEDIA_TOGGLE";
+    public static final String ACTION_NEXT = "com.algerkong.algermusicplayer.MEDIA_NEXT";
+    public static final String ACTION_PREV = "com.algerkong.algermusicplayer.MEDIA_PREV";
+
     private PowerManager.WakeLock wakeLock;
 
     /** 媒体会话：耳机线控/蓝牙 AVRCP/锁屏控件 */
@@ -63,12 +72,66 @@ public class BackgroundAudioService extends Service {
         return sRunning;
     }
 
-    /** 控制事件回传 JS：play / pause / next / prev / seek */
-    private void emitControl(String action, double seekMs) {
+    /** 控制事件回传 JS：play / pause / next / prev / seek；返回是否成功送达 */
+    private boolean emitControl(String action, double seekMs) {
         BackgroundAudioPlugin plugin = sPlugin;
-        if (plugin != null) {
-            plugin.emitMediaControl(action, seekMs);
+        if (plugin == null) {
+            Log.w(TAG, "emitControl 跳过（插件未注入）: " + action);
+            return false;
         }
+        try {
+            plugin.emitMediaControl(action, seekMs);
+            return true;
+        } catch (Throwable t) {
+            // WebView/桥接已销毁时 notifyListeners 可能抛异常：
+            // 这里必须吞掉，否则异常沿媒体会话回调冒到主线程直接崩掉整个进程
+            Log.e(TAG, "emitControl 失败: " + action, t);
+            return false;
+        }
+    }
+
+    /** 处理通知按钮动作（服务已被拉起，动作随 Intent 传入） */
+    private void handleMediaAction(String action) {
+        Log.d(TAG, "通知按钮动作: " + action);
+        try {
+            if (ACTION_TOGGLE.equals(action)) {
+                boolean target = !sPlaying;
+                sPlaying = target;
+                refreshNotification();
+                if (!emitControl(target ? "play" : "pause", 0)) {
+                    // JS 侧不可用（App 进程/界面已不在）：把 App 拉起来，
+                    // 由前台恢复逻辑继续播放，避免按钮点了没反应
+                    openAppFromService();
+                }
+            } else if (ACTION_NEXT.equals(action)) {
+                if (!emitControl("next", 0)) openAppFromService();
+            } else if (ACTION_PREV.equals(action)) {
+                if (!emitControl("prev", 0)) openAppFromService();
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "处理通知按钮动作失败", t);
+        }
+    }
+
+    private void openAppFromService() {
+        try {
+            contentPendingIntent().send();
+        } catch (Throwable t) {
+            Log.e(TAG, "拉起 App 失败", t);
+        }
+    }
+
+    /** 点击通知主体：打开 App（缺失时部分 ROM 会做「无目标」回收动作） */
+    private PendingIntent contentPendingIntent() {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getActivity(this, 1000, intent, flags);
     }
 
     @Override
@@ -125,6 +188,13 @@ public class BackgroundAudioService extends Service {
                 }
             });
             mediaSession.setActive(true);
+            // 会话绑定启动页：系统媒体卡/锁屏控件「点卡片」能回到 App，
+            // 缺这个（dumpsys 里 launchIntent=null）时部分 ROM 会直接回收 App
+            try {
+                mediaSession.setSessionActivity(contentPendingIntent());
+            } catch (Exception e) {
+                Log.e(TAG, "setSessionActivity 失败", e);
+            }
             Log.d(TAG, "MediaSession 初始化成功");
         } catch (Exception e) {
             mediaSession = null;
@@ -146,6 +216,12 @@ public class BackgroundAudioService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundWithNotification();
+
+        // 通知按钮：PendingIntent.getService 直达本服务，动作在 Intent 里
+        String action = intent == null ? null : intent.getAction();
+        if (action != null) {
+            handleMediaAction(action);
+        }
 
         // 时序兜底：首次播放时 JS 先拉服务、立即推元数据，而 startForegroundService
         // 异步，notifyMetadata 到达时服务尚未 onCreate 只能缓存文本被跳过。
@@ -207,29 +283,45 @@ public class BackgroundAudioService extends Service {
                             .setMediaSession(mediaSession.getSessionToken())
                             .setShowActionsInCompactView(0, 1, 2);
             builder.setStyle(style)
+                    .setContentIntent(contentPendingIntent())
                     .addAction(new NotificationCompat.Action(
                             android.R.drawable.ic_media_previous, "上一首",
-                            mediaButtonPendingIntent(PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)))
+                            servicePendingIntent(ACTION_PREV, 1001)))
                     .addAction(new NotificationCompat.Action(
                             sPlaying
                                     ? android.R.drawable.ic_media_pause
                                     : android.R.drawable.ic_media_play,
                             sPlaying ? "暂停" : "播放",
-                            mediaButtonPendingIntent(PlaybackStateCompat.ACTION_PLAY_PAUSE)))
+                            servicePendingIntent(ACTION_TOGGLE, 1002)))
                     .addAction(new NotificationCompat.Action(
                             android.R.drawable.ic_media_next, "下一首",
-                            mediaButtonPendingIntent(PlaybackStateCompat.ACTION_SKIP_TO_NEXT)))
+                            servicePendingIntent(ACTION_NEXT, 1003)))
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
         } else {
             builder.setContentTitle("AlgerMusicPlayer")
-                    .setContentText("后台播放已开启，锁屏后音乐不会中断");
+                    .setContentText("后台播放已开启，锁屏后音乐不会中断")
+                    .setContentIntent(contentPendingIntent());
         }
         return builder.build();
     }
 
-    private PendingIntent mediaButtonPendingIntent(long action) {
-        return androidx.media.session.MediaButtonReceiver.buildMediaButtonPendingIntent(
-                this, action);
+    /**
+     * 通知按钮 PendingIntent：直接投递给本服务（getService），
+     * 不经 androidx MediaButtonReceiver 广播——后者在部分 ROM 上会连带回收进程。
+     */
+    private PendingIntent servicePendingIntent(String action, int requestCode) {
+        Intent intent = new Intent(this, BackgroundAudioService.class);
+        intent.setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        // Android 8+ 后台启动普通服务受限：用 getForegroundService，
+        // onStartCommand 会立即 startForeground 满足要求
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return PendingIntent.getForegroundService(this, requestCode, intent, flags);
+        }
+        return PendingIntent.getService(this, requestCode, intent, flags);
     }
 
     // ==================== JS 调用入口（经 BackgroundAudioPlugin 转发） ====================

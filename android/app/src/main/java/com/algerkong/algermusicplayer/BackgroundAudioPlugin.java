@@ -32,10 +32,20 @@ public class BackgroundAudioPlugin extends Plugin {
 
     /** 服务回调 JS 的唯一入口：耳机/通知栏控制事件 */
     public void emitMediaControl(String action, double seekMs) {
-        JSObject data = new JSObject();
-        data.put("action", action);
-        data.put("seekTime", seekMs);
-        notifyListeners("mediaControl", data);
+        // App 界面/桥接已不在时（进程被回收后仅剩服务、WebView 已销毁），
+        // notifyListeners 会抛异常；必须在此拦掉，不能让异常冒到媒体会话回调线程
+        if (bridge == null) {
+            android.util.Log.w("AMP-Media", "emitMediaControl 跳过：bridge 为空 " + action);
+            return;
+        }
+        try {
+            JSObject data = new JSObject();
+            data.put("action", action);
+            data.put("seekTime", seekMs);
+            notifyListeners("mediaControl", data);
+        } catch (Throwable t) {
+            android.util.Log.e("AMP-Media", "emitMediaControl 失败: " + action, t);
+        }
     }
 
     @PluginMethod

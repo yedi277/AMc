@@ -176,7 +176,9 @@ class AudioService {
       updateNativeMediaMetadata({
         title: track.name || '',
         artist: artists ? artists.join(',') : '',
-        album: album || ''
+        album: album || '',
+        // 封面同时下发给原生：系统媒体卡没大图会渲染成空壳（ColorOS 尤其明显）
+        artworkUrl: track.picUrl ? getImgUrl(track.picUrl, '512y512') : undefined
       });
     } catch (error) {
       console.error('推送原生媒体元数据失败:', error);

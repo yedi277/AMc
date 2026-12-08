@@ -2,6 +2,7 @@ package com.algerkong.algermusicplayer;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -88,15 +89,40 @@ public class BackgroundAudioPlugin extends Plugin {
         String artist = call.getString("artist");
         String album = call.getString("album");
         Double durationMs = call.getDouble("durationMs");
-        android.util.Log.d("AMP-Media", "plugin.updateMetadata 收到: " + title);
+        String artworkUrl = call.getString("artworkUrl");
+        android.util.Log.d("AMP-Media", "plugin.updateMetadata 收到: " + title
+                + " artwork=" + artworkUrl);
         // 未开启前台服务时自动拉起：媒体会话必须挂在运行中的服务上
         if (!BackgroundAudioService.isRunning()) {
             startServiceInternal();
         }
+        persistMeta(title, artist, album, durationMs, artworkUrl);
         BackgroundAudioService.notifyMetadata(
                 title, artist, album,
-                durationMs == null ? 0 : durationMs.longValue());
+                durationMs == null ? 0 : durationMs.longValue(),
+                artworkUrl);
         call.resolve();
+    }
+
+    /**
+     * 元数据落盘：进程被系统回收后服务重启（START_STICKY）时靠它恢复媒体卡，
+     * 否则静态缓存全空，通知栏/控制中心只剩一张没有歌名的空卡。
+     */
+    private void persistMeta(String title, String artist, String album,
+                             Double durationMs, String artworkUrl) {
+        try {
+            getContext()
+                    .getSharedPreferences("amp_media_meta", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("title", title == null ? "" : title)
+                    .putString("artist", artist == null ? "" : artist)
+                    .putString("album", album == null ? "" : album)
+                    .putLong("durationMs", durationMs == null ? 0 : durationMs.longValue())
+                    .putString("artworkUrl", artworkUrl == null ? "" : artworkUrl)
+                    .apply();
+        } catch (Throwable t) {
+            android.util.Log.w("AMP-Media", "持久化元数据失败", t);
+        }
     }
 
     /**

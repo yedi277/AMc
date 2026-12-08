@@ -19,6 +19,8 @@ interface BackgroundAudioPluginInterface {
     artist: string;
     album: string;
     durationMs?: number;
+    /** 封面图 URL：原生侧下载后作为媒体卡大图/通知大图标 */
+    artworkUrl?: string;
   }): Promise<void>;
   /** 推送播放状态到原生媒体会话（耳机播放/暂停键按此状态切换） */
   updatePlaybackState(state: {
@@ -89,6 +91,7 @@ export const updateNativeMediaMetadata = (meta: {
   artist: string;
   album: string;
   durationMs?: number;
+  artworkUrl?: string;
 }): void => {
   if (!isCapacitorNative) return;
   try {
@@ -157,6 +160,8 @@ interface MediaCardMeta {
   artist: string;
   album: string;
   durationMs?: number;
+  /** 封面 URL：恢复常驻卡时一并下发，避免系统媒体卡显示成空壳 */
+  artworkUrl?: string;
 }
 
 /** 会话内缓存：最近一次推送的歌曲信息与播放状态 */
@@ -201,7 +206,8 @@ export const setMediaCardKeepAlive = (enabled: boolean): void => {
           title: meta.title,
           artist: meta.artist || '',
           album: meta.album || '',
-          durationMs: meta.durationMs
+          durationMs: meta.durationMs,
+          artworkUrl: meta.artworkUrl
         });
         getPlugin()?.updatePlaybackState({
           playing: lastPlaying,
@@ -239,7 +245,8 @@ export const restoreMediaCardOnStartup = (): void => {
       title: meta.title,
       artist: meta.artist || '',
       album: meta.album || '',
-      durationMs: meta.durationMs
+      durationMs: meta.durationMs,
+      artworkUrl: meta.artworkUrl
     });
     getPlugin()?.updatePlaybackState({
       playing: false,

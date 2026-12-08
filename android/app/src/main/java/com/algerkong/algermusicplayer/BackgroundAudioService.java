@@ -7,8 +7,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -16,6 +21,10 @@ import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
  * 后台播放前台服务：
@@ -54,9 +63,23 @@ public class BackgroundAudioService extends Service {
     private static volatile String sArtist = "";
     private static volatile String sAlbum = "";
     private static volatile long sDurationMs = 0;
-    /** 缓存的最近播放状态（服务重启/晚启时补推用） */
+    /** 缓存最近播放状态（服务重启/晚启时补推用） */
     private static volatile boolean sPlaying = false;
     private static volatile long sLastPositionMs = 0;
+    /** 当前歌曲封面 URL 与已下载的封面位图（系统媒体卡大图） */
+    private static volatile String sArtworkUrl = "";
+    private static volatile String sLoadedArtUrl = "";
+    private static volatile Bitmap sArtBitmap;
+    /** 主线程 handler：封面下载完成后回到主线程刷新会话/通知 */
+    private static final Handler sMainHandler = new Handler(Looper.getMainLooper());
+
+    /** 元数据本地持久化（进程被杀后服务 START_STICKY 重启仍能恢复媒体卡，不再空壳） */
+    private static final String PREF_NAME = "amp_media_meta";
+    private static final String PREF_TITLE = "title";
+    private static final String PREF_ARTIST = "artist";
+    private static final String PREF_ALBUM = "album";
+    private static final String PREF_DURATION = "durationMs";
+    private static final String PREF_ARTWORK = "artworkUrl";
     /** JS 控制事件回传通道（由 BackgroundAudioPlugin.load() 注入） */
     private static volatile BackgroundAudioPlugin sPlugin;
     /** 服务实例引用（notifyMetadata/notifyPlaybackState 静态入口用） */
@@ -139,6 +162,9 @@ public class BackgroundAudioService extends Service {
         super.onCreate();
         sRunning = true;
         selfInstance = this;
+        // 进程被系统回收后服务 START_STICKY 重启时，静态缓存全空 → 媒体卡会变成
+        // 没有歌名的空壳。启动即从本地持久化恢复上次歌曲信息。
+        restoreMetaFromPrefs();
 
         // Android 8.0+ 需要通知渠道，IMPORTANCE_LOW 不出声、不弹横幅
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -158,8 +184,27 @@ public class BackgroundAudioService extends Service {
         initMediaSession();
     }
 
-    private void initMediaSession() {
+    /** 从本地持久化恢复上次歌曲信息（进程重启后媒体卡不再空壳）；JS 已推过则不覆盖 */
+    private void restoreMetaFromPrefs() {
         try {
+            if (sTitle != null && !sTitle.isEmpty()) return;
+            SharedPreferences sp = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            String title = sp.getString(PREF_TITLE, "");
+            if (title == null || title.isEmpty()) return;
+            sTitle = title;
+            sArtist = sp.getString(PREF_ARTIST, "");
+            sAlbum = sp.getString(PREF_ALBUM, "");
+            sDurationMs = sp.getLong(PREF_DURATION, 0);
+            sArtworkUrl = sp.getString(PREF_ARTWORK, "");
+            sHasMetadata = true;
+            Log.d(TAG, "本地恢复媒体卡信息: title=" + title + " artwork=" + sArtworkUrl);
+            ensureArtworkLoaded();
+        } catch (Throwable t) {
+            Log.e(TAG, "恢复媒体卡信息失败", t);
+        }
+    }
+
+    private void initMediaSession() {        try {
             mediaSession = new MediaSessionCompat(this, "AlgerMusicPlayer");
             mediaSession.setCallback(new MediaSessionCompat.Callback() {
                 @Override
@@ -228,6 +273,7 @@ public class BackgroundAudioService extends Service {
         // 若不在启动后补推，第一首歌的媒体卡丢失（表现为第二首歌才出现）
         if (sHasMetadata && mediaSession != null) {
             try {
+                ensureArtworkLoaded();
                 applyMetadata();
                 applyPlaybackState(sPlaying, sLastPositionMs);
                 refreshNotification();
@@ -283,6 +329,11 @@ public class BackgroundAudioService extends Service {
                             .setMediaSession(mediaSession.getSessionToken())
                             .setShowActionsInCompactView(0, 1, 2);
             builder.setStyle(style)
+                    // 必填标题/正文：MediaStyle 下系统优先用会话元数据渲染，但部分 ROM
+                    // （如 ColorOS）会读通知自身的 extras，缺了就是一张没有歌名的空卡
+                    .setContentTitle(sTitle)
+                    .setContentText(sArtist)
+                    .setSubText(sAlbum)
                     .setContentIntent(contentPendingIntent())
                     .addAction(new NotificationCompat.Action(
                             android.R.drawable.ic_media_previous, "上一首",
@@ -297,6 +348,10 @@ public class BackgroundAudioService extends Service {
                             android.R.drawable.ic_media_next, "下一首",
                             servicePendingIntent(ACTION_NEXT, 1003)))
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            // 封面大图标：媒体卡没有封面同样显得空
+            if (sArtBitmap != null) {
+                builder.setLargeIcon(sArtBitmap);
+            }
         } else {
             builder.setContentTitle("AlgerMusicPlayer")
                     .setContentText("后台播放已开启，锁屏后音乐不会中断")
@@ -326,13 +381,15 @@ public class BackgroundAudioService extends Service {
 
     // ==================== JS 调用入口（经 BackgroundAudioPlugin 转发） ====================
 
-    /** JS 推送歌曲信息：title / artist / album / durationMs */
-    public static void notifyMetadata(String title, String artist, String album, long durationMs) {
+    /** JS 推送歌曲信息：title / artist / album / durationMs / artworkUrl */
+    public static void notifyMetadata(String title, String artist, String album, long durationMs,
+                                      String artworkUrl) {
         sHasMetadata = true;
         sTitle = title == null ? "" : title;
         sArtist = artist == null ? "" : artist;
         sAlbum = album == null ? "" : album;
         sDurationMs = durationMs;
+        sArtworkUrl = artworkUrl == null ? "" : artworkUrl;
         Log.d(TAG, "notifyMetadata 收到: title=" + sTitle + " self=" + (selfInstance != null));
         BackgroundAudioService self = selfInstance;
         if (self == null || self.mediaSession == null) {
@@ -341,6 +398,7 @@ public class BackgroundAudioService extends Service {
             return;
         }
         try {
+            self.ensureArtworkLoaded();
             self.applyMetadata();
             self.refreshNotification();
             Log.d(TAG, "元数据已应用并刷新通知");
@@ -350,7 +408,74 @@ public class BackgroundAudioService extends Service {
         }
     }
 
-    /** 用缓存的文本信息 + 当前时长构建媒体元数据 */
+    /** 封面变更时后台下载；下载完成回主线程写入会话并刷新通知/媒体卡大图 */
+    private void ensureArtworkLoaded() {
+        final String url = sArtworkUrl;
+        if (url == null || url.isEmpty()) {
+            sArtBitmap = null;
+            sLoadedArtUrl = "";
+            return;
+        }
+        if (url.equals(sLoadedArtUrl)) return;
+        if (!url.startsWith("http")) {
+            // data:/local:// 等无法用 HttpURLConnection 取，只保留 URI 交给系统自行解析
+            sLoadedArtUrl = url;
+            sArtBitmap = null;
+            return;
+        }
+        sLoadedArtUrl = url;
+        new Thread(() -> {
+            final Bitmap bmp = downloadBitmap(url);
+            if (bmp == null) return;
+            sMainHandler.post(() -> {
+                if (selfInstance == null || !url.equals(sArtworkUrl)) return; // 期间换歌则丢弃
+                sArtBitmap = bmp;
+                try {
+                    applyMetadata();
+                    refreshNotification();
+                    Log.d(TAG, "封面已应用: " + url);
+                } catch (Throwable t) {
+                    Log.e(TAG, "应用封面失败", t);
+                }
+            });
+        }, "amp-artwork").start();
+    }
+
+    /** 下载封面并缩放到 512px 内（媒体卡/通知大图够用，避免大图占内存） */
+    private static Bitmap downloadBitmap(String urlStr) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setInstanceFollowRedirects(true);
+            conn.connect();
+            if (conn.getResponseCode() != 200) {
+                Log.w(TAG, "封面下载失败 HTTP " + conn.getResponseCode() + ": " + urlStr);
+                return null;
+            }
+            Bitmap src;
+            try (InputStream in = conn.getInputStream()) {
+                src = BitmapFactory.decodeStream(in);
+            }
+            if (src == null) return null;
+            int max = 512;
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= max && h <= max) return src;
+            float scale = Math.min((float) max / w, (float) max / h);
+            return Bitmap.createScaledBitmap(src,
+                    Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+        } catch (Throwable t) {
+            Log.w(TAG, "封面下载异常: " + urlStr, t);
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** 用缓存的文本信息 + 当前时长 + 封面构建媒体元数据 */
     private void applyMetadata() {
         if (mediaSession == null) return;
         MediaMetadataCompat.Builder mb = new MediaMetadataCompat.Builder()
@@ -359,6 +484,15 @@ public class BackgroundAudioService extends Service {
                 .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, sAlbum);
         if (sDurationMs > 0) {
             mb.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, sDurationMs);
+        }
+        if (!sArtworkUrl.isEmpty()) {
+            mb.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, sArtworkUrl);
+            mb.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, sArtworkUrl);
+        }
+        if (sArtBitmap != null) {
+            mb.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, sArtBitmap);
+            mb.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, sArtBitmap);
+            mb.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, sArtBitmap);
         }
         mediaSession.setMetadata(mb.build());
     }

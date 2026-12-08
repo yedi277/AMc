@@ -4,7 +4,8 @@
   "webDir": "src/renderer/dist",
   "android": {
     "allowMixedContent": true,
-    "backgroundColor": "#ffffff"
+    "backgroundColor": "#ffffff",
+    "webContentsDebuggingEnabled": true
   },
   "server": {
     "androidScheme": "http"

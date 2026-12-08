@@ -68,8 +68,6 @@ import otherRouter from '@/router/other';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
-import { isCapacitorNative } from '@/services/offlineDownload';
-import { enableBackgroundAudio } from '@/services/backgroundAudio';
 import { isElectron } from '@/utils';
 
 // 关键布局组件同步导入（始终可见，避免加载闪烁）
@@ -126,10 +124,8 @@ onMounted(() => {
   settingsStore.initializeSettings();
   settingsStore.initializeTheme();
 
-  // App 内默认开启后台播放（设置里 backgroundPlay === false 才关闭），锁屏后音乐不中断
-  if (isCapacitorNative && settingsStore.setData?.backgroundPlay !== false) {
-    enableBackgroundAudio();
-  }
+  // 后台服务不再启动时预拉起：播放时 updatePlaybackState/updateMetadata 会自动拉起，
+  // 否则未播放也常驻「后台播放」通知（用户要求去掉）；设置页开关打开时才即时拉起
 
   // Mini 模式下点了"添加到歌单"会记录歌曲并恢复主窗口，这里接力打开抽屉（#504）
   const pendingSongId = localStorage.getItem('pendingAddToPlaylistSongId');

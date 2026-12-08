@@ -165,9 +165,24 @@ class AudioService {
   }
 
   private updateMediaSessionMetadata(track: SongResult) {
+    // 先推原生媒体会话（耳机线控/蓝牙/系统媒体卡），不依赖 DOM MediaSession——
+    // 部分 WebView（如 ColorOS 内置内核）没有 navigator.mediaSession，此前在这里
+    // 提前 return 导致 updateMetadata 从未送达、系统媒体面板永远不显示
     try {
-      if (!('mediaSession' in navigator)) return;
-
+      const artists = track.ar
+        ? track.ar.map((a) => a.name)
+        : track.song?.artists?.map((a) => a.name);
+      const album = track.al ? track.al.name : track.song?.album?.name;
+      updateNativeMediaMetadata({
+        title: track.name || '',
+        artist: artists ? artists.join(',') : '',
+        album: album || ''
+      });
+    } catch (error) {
+      console.error('推送原生媒体元数据失败:', error);
+    }
+    try {
+      if (!('mediaSession' in navigator)) return; // DOM 侧支持时才维护 SMTC 等控件
       const artists = track.ar
         ? track.ar.map((a) => a.name)
         : track.song?.artists?.map((a) => a.name);
@@ -186,16 +201,8 @@ class AudioService {
         album: album || '',
         artwork
       });
-
-      // 正常版：同步推送到原生媒体会话（耳机/蓝牙线控 + 系统媒体通知）
-      // 时长不在此传（此时 audio.duration 可能未就绪），由 updateMediaSessionState 持续修正
-      updateNativeMediaMetadata({
-        title: track.name || '',
-        artist: artists ? artists.join(',') : '',
-        album: album || ''
-      });
     } catch (error) {
-      console.error('更新媒体会话元数据时出错:', error);
+      console.error('更新 DOM 媒体会话元数据时出错:', error);
     }
   }
 

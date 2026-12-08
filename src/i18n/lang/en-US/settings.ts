@@ -297,6 +297,8 @@ export default {
     recommendCacheBtn: 'Random Cache',
     recommendStyle: 'Music Style',
     recommendSelectStyle: 'Select style',
+    recommendStyleHint: 'Leave empty to pick randomly from recommended songs',
+    recommendStart: 'Start Caching',
     recommendCount: 'Cache Count',
     recommendProgress: 'Caching {done} / {total}',
     recommendSuccess: '{success} succeeded',

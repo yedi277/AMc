@@ -292,6 +292,8 @@ export default {
     recommendCacheBtn: '随机缓存',
     recommendStyle: '音乐风格',
     recommendSelectStyle: '选择风格',
+    recommendStyleHint: '不选风格则从「推荐音乐」随机挑选',
+    recommendStart: '开始缓存',
     recommendCount: '缓存数量',
     recommendProgress: '正在缓存 {done} / {total} 首',
     recommendSuccess: '成功 {success} 首',

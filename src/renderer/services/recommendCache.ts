@@ -6,7 +6,7 @@
  * 缓存歌曲在「本地音乐」页可见（选 Download/Music 文件夹即可扫到 cache 子目录）。
  */
 import { getListByCat, getListDetail } from '@/api/list';
-import { getPlaylistCategory } from '@/api/home';
+import { getPlaylistCategory, getRecommendMusic } from '@/api/home';
 
 /** 风格候选兜底（catlist 接口失败时使用） */
 export const RECOMMEND_STYLE_FALLBACK = [
@@ -94,4 +94,15 @@ export async function fetchRandomSongsByStyle(
     }
   }
   return songs.slice(0, count);
+}
+
+/**
+ * 风格未选时的兜底：从「推荐音乐」（个人推荐新歌 /personalized/newsong）里随机挑。
+ * 返回 SongResult[]，与 fetchRandomSongsByStyle 的消费方兼容（name / ar）。
+ */
+export async function fetchRandomSongsFromRecommend(count: number): Promise<any[]> {
+  const { data } = await getRecommendMusic({ limit: 100 });
+  const songs: any[] = ((data as unknown as { result?: any[] })?.result || []) as any[];
+  if (songs.length === 0) throw new Error('推荐音乐拉取失败');
+  return pickRandom(songs, count);
 }

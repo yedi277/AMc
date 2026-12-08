@@ -146,6 +146,9 @@
               width="w-full"
               :placeholder="t('settings.system.recommendSelectStyle')"
             />
+            <p class="text-xs text-neutral-400 mt-1.5">
+              {{ t('settings.system.recommendStyleHint') }}
+            </p>
           </div>
           <div>
             <p class="text-sm font-medium mb-1.5">{{ t('settings.system.recommendCount') }}</p>
@@ -178,7 +181,7 @@
           >
             {{ t('common.cancel') }}
           </s-btn>
-          <s-btn v-if="!cacheTask.running" :disabled="!selectedStyle" @click="startRecommendCache">
+          <s-btn v-if="!cacheTask.running" @click="startRecommendCache">
             {{ t('settings.system.recommendStart') }}
           </s-btn>
           <s-btn v-else variant="danger" @click="cancelRecommendCache">{{ t('common.stop') }}</s-btn>
@@ -198,6 +201,7 @@ import { useDownloadStore } from '@/store/modules/download';
 import { isCapacitorNative } from '@/services/offlineDownload';
 import {
   fetchRandomSongsByStyle,
+  fetchRandomSongsFromRecommend,
   fetchStyleOptions,
   RECOMMEND_STYLE_FALLBACK
 } from '@/services/recommendCache';
@@ -318,7 +322,7 @@ const openRecommendModal = async () => {
 };
 
 const startRecommendCache = async () => {
-  if (!selectedStyle.value || cacheTask.running) return;
+  if (cacheTask.running) return;
   cancelFlag = false;
   cacheTask.running = true;
   cacheTask.total = selectedCount.value;
@@ -327,7 +331,10 @@ const startRecommendCache = async () => {
   cacheTask.failed = 0;
   cacheTask.currentName = t('settings.system.recommendPicking');
   try {
-    const songs = await fetchRandomSongsByStyle(selectedStyle.value, selectedCount.value);
+    // 选了风格 → 按风格随机歌单；未选 → 从「推荐音乐」随机
+    const songs = selectedStyle.value
+      ? await fetchRandomSongsByStyle(selectedStyle.value, selectedCount.value)
+      : await fetchRandomSongsFromRecommend(selectedCount.value);
     if (songs.length === 0) {
       message.error(t('settings.system.recommendNoSongs'));
       return;

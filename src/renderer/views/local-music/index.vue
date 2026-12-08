@@ -1021,6 +1021,12 @@ const handleDownloadCached = async (entry: CachedMusicEntry): Promise<void> => {
 
 const handlePlayCached = async (song: SongResult): Promise<void> => {
   try {
+    // 默认把整个已缓存列表作为播放上下文：点击的歌立即播放，其余按列表排队；
+    // singleSongPlayMode='add' 时退化为仅追加单曲（尊重现有设置）
+    playerStore.prepareSongPlayback(
+      song,
+      cachedSongs.value.map((s) => s.result).filter(Boolean)
+    );
     await playerStore.setPlay(song);
     playerStore.setPlayMusic(true);
     playerStore.setIsPlay(true);

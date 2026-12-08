@@ -346,10 +346,17 @@ class OfflineDownloadEngine {
   }
 
   /** 拿到 WebView 可直接加载的播放地址（http://localhost/_capacitor_file_/...）。
-   * 记录里只存文件名：按候选目录顺序探测（新公共目录 → App 专属目录 → 旧版 offline-music）。 */
+   * 记录里只存文件名：按候选目录顺序探测（新公共目录 → App 专属目录 → 旧版 offline-music）。
+   * 注意：Filesystem v6 的 getUri 不校验文件存在（直接 Uri.fromFile），
+   * 必须先 stat 确认文件在，否则缓存歌曲（Download/Music/cache 子目录）会被
+   * 第一个候选 Download/Music 的"假命中"拦住，返回 404 地址导致播放失败。 */
   async getPlayableUrl(filename: string): Promise<string> {
     for (const candidate of MUSIC_DIR_CANDIDATES) {
       try {
+        await Filesystem.stat({
+          directory: candidate.directory,
+          path: `${candidate.base}/${filename}`
+        });
         const uri = await Filesystem.getUri({
           directory: candidate.directory,
           path: `${candidate.base}/${filename}`
@@ -416,10 +423,10 @@ class OfflineDownloadEngine {
   async moveCacheToDownload(
     record: OfflineDownloadRecord
   ): Promise<OfflineDownloadRecord | null> {
-    // 在缓存候选里定位文件
+    // 在缓存候选里定位文件（getUri 不校验存在性，先 stat 确认）
     for (const from of CACHE_DIR_CANDIDATES) {
       try {
-        await Filesystem.getUri({
+        await Filesystem.stat({
           directory: from.directory,
           path: `${from.base}/${record.filename}`
         });

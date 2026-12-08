@@ -30,7 +30,7 @@
                   {{ t('localMusic.title') }}
                 </h1>
                 <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                  {{ t('localMusic.songCount', { count: filteredList.length }) }}
+                  {{ headerSummary }}
                 </p>
               </div>
             </div>
@@ -72,9 +72,9 @@
                 <i class="ri-download-cloud-2-line text-lg" />
               </button>
 
-              <!-- 播放全部按钮 -->
+              <!-- 播放全部按钮（仅本地歌曲视图；已下载/已缓存点单曲播放） -->
               <button
-                v-if="filteredList.length > 0"
+                v-if="activeSection === 'local' && filteredList.length > 0"
                 class="action-btn-pill flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-sm transition-all bg-primary text-white hover:bg-primary/90"
                 @click="handlePlayAll"
               >
@@ -256,7 +256,7 @@
           </div>
         </section>
 
-        <!-- 下载管理（内联面板：正在下载 / 已下载） -->
+        <!-- 下载管理（内联面板：只放进行中的下载任务；已下载/已缓存已提升为上方固定分组） -->
         <section v-if="showDownloadPanel" class="page-padding-x mt-4">
           <div
             class="rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden"
@@ -264,42 +264,9 @@
             <div
               class="flex items-center justify-between px-4 py-3 bg-neutral-50 dark:bg-neutral-900"
             >
-              <div class="flex items-center gap-2">
-                <button
-                  class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-                  :class="
-                    downloadTab === 'tasks'
-                      ? 'bg-primary text-white'
-                      : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
-                  "
-                  @click="downloadTab = 'tasks'"
-                >
-                  {{ t('localMusic.downloading') }}（{{ activeTasks.length }}）
-                </button>
-                <button
-                  class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-                  :class="
-                    downloadTab === 'done'
-                      ? 'bg-primary text-white'
-                      : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
-                  "
-                  @click="downloadTab = 'done'"
-                >
-                  {{ t('localMusic.downloaded') }}（{{ doneList.length }}）
-                </button>
-                <!-- 已缓存歌曲（桌面磁盘缓存 / 安卓缓存歌曲 / Web音频缓存） -->
-                <button
-                  class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
-                  :class="
-                    downloadTab === 'cached'
-                      ? 'bg-primary text-white'
-                      : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
-                  "
-                  @click="switchToCached"
-                >
-                  {{ t('localMusic.cached') }}（{{ cachedCount }}）
-                </button>
-              </div>
+              <span class="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                {{ t('localMusic.downloading') }}（{{ activeTasks.length }}）
+              </span>
               <button
                 class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800"
                 @click="showDownloadPanel = false"
@@ -308,8 +275,9 @@
               </button>
             </div>
 
+            <div class="max-h-[45vh] overflow-y-auto">
             <!-- 正在下载 -->
-            <div v-if="downloadTab === 'tasks'" class="divide-y divide-neutral-100 dark:divide-white/5">
+            <div class="divide-y divide-neutral-100 dark:divide-white/5">
               <p
                 v-if="activeTasks.length === 0"
                 class="px-4 py-8 text-center text-xs text-neutral-400"
@@ -345,189 +313,56 @@
               </div>
             </div>
 
-            <!-- 已缓存歌曲：桌面磁盘缓存 / 安卓缓存歌曲 / Web音频Blob缓存 -->
-            <div v-if="downloadTab === 'cached'" class="divide-y divide-neutral-100 dark:divide-white/5">
-              <p
-                v-if="isElectron && !cachedStats.enabled"
-                class="px-4 py-8 text-center text-xs text-neutral-400"
-              >
-                {{ t('localMusic.cachedDisabled') }}
-              </p>
-              <p
-                v-else-if="cachedSongs.length === 0"
-                class="px-4 py-8 text-center text-xs text-neutral-400"
-              >
-                {{ t('localMusic.cachedEmpty') }}
-              </p>
-              <template v-else>
-                <div
-                  v-for="song in cachedSongs"
-                  :key="song.entry.key"
-                  class="group flex items-center gap-3 px-4 py-3"
-                >
-                <!-- 封面占位：点击播放 -->
-                <div
-                  class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center"
-                  @click="handlePlayCached(song.result)"
-                >
-                  <i class="ri-music-2-line text-lg text-neutral-400"></i>
-                </div>
-
-                <div class="flex-1 min-w-0">
-                  <p class="text-sm truncate text-neutral-900 dark:text-white">
-                    {{ song.result.name }}
-                  </p>
-                  <p class="text-[11px] text-neutral-400 truncate">
-                    {{ song.result.ar[0].name }} · {{ formatBytes(song.entry.size) }}
-                  </p>
-                </div>
-
-                <div class="flex items-center gap-1 shrink-0">
-                  <!-- 收藏 -->
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
-                    :class="
-                      isCachedFavorite(song.result)
-                        ? 'text-red-500'
-                        : 'text-neutral-400 hover:text-red-500 hover:bg-red-500/10'
-                    "
-                    :title="t('localMusic.cachedFavorite')"
-                    @click="handleToggleFavoriteCached(song.result)"
-                  >
-                    <i class="iconfont icon-likefill text-sm"></i>
-                  </button>
-                  <!-- 加入播放列表 -->
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                    :title="t('localMusic.cachedAddToList')"
-                    @click="handleAddCachedToPlayList(song.result)"
-                  >
-                    <i class="ri-play-list-add-line text-base"></i>
-                  </button>
-                  <!-- 下载（桌面：复制到下载文件夹 / 安卓：缓存转下载 / Web：保存 Blob） -->
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                    :title="t('localMusic.cachedDownload')"
-                    @click="handleDownloadCached(song.entry)"
-                  >
-                    <i class="ri-download-2-line text-sm"></i>
-                  </button>
-                  <!-- 播放 -->
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-primary hover:text-white transition-colors"
-                    :title="t('localMusic.cachedPlay')"
-                    @click="handlePlayCached(song.result)"
-                  >
-                    <i class="ri-play-fill"></i>
-                  </button>
-                </div>
-              </div>
-              <p
-                v-if="cachedSongs.length > 0 && !(isElectron && !cachedStats.enabled)"
-                class="px-4 py-3 text-[11px] text-neutral-400 leading-5"
-              >
-                {{ cachedHintText }}
-              </p>
-              </template>
-            </div>
-
-            <!-- 已下载 -->
-            <div v-else-if="downloadTab === 'done'" class="divide-y divide-neutral-100 dark:divide-white/5">
-              <!-- 桌面端：顶部工具行（打开下载文件夹） -->
-              <div v-if="isElectron" class="flex items-center justify-between px-4 pt-3 pb-1">
-                <span class="text-[11px] text-neutral-400">
-                  {{ t('localMusic.doneCountTip', { n: doneList.length }) }}
-                </span>
-                <button
-                  class="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                  @click="openDownloadsFolder"
-                >
-                  <i class="ri-folder-open-line text-sm"></i>
-                  {{ t('localMusic.openDownloadFolder') }}
-                </button>
-              </div>
-              <p
-                v-if="doneList.length === 0"
-                class="px-4 py-8 text-center text-xs text-neutral-400"
-              >
-                {{ t('localMusic.noDownloaded') }}
-              </p>
-              <div
-                v-for="record in doneList"
-                :key="record.key"
-                class="group flex items-center gap-3 px-4 py-3"
-              >
-                <!-- 封面：点击播放 -->
-                <div
-                  class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900"
-                  @click="handlePlayDownloaded(record)"
-                >
-                  <img
-                    v-if="record.picUrl"
-                    :src="record.picUrl"
-                    class="w-full h-full object-cover"
-                    @error="onImgError"
-                  />
-                  <i
-                    v-else
-                    class="ri-music-2-line absolute inset-0 flex items-center justify-center text-neutral-400"
-                  ></i>
-                </div>
-
-                <div class="flex-1 min-w-0">
-                  <p class="text-sm truncate text-neutral-900 dark:text-white">{{ record.name }}</p>
-                  <p class="text-[11px] text-neutral-400 truncate">
-                    {{ record.artistNames }} · {{ formatBytes(record.size) }} ·
-                    {{ record.ext.toUpperCase() }}
-                  </p>
-                </div>
-
-                <div class="flex items-center gap-1 shrink-0">
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
-                    @click="handlePlayDownloaded(record)"
-                  >
-                    <i class="ri-play-fill"></i>
-                  </button>
-                  <button
-                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10"
-                    @click="handleDeleteDownloaded(record)"
-                  >
-                    <i class="ri-delete-bin-line text-sm"></i>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </section>
 
-        <!-- 自定义分组：筛选 chips -->
-        <section
-          v-if="localMusicStore.customGroups.length > 0 || localMusicStore.musicList.length > 0"
-          class="page-padding-x mt-4"
-        >
+        <!-- 分组筛选：全部歌曲 / 已下载 / 已缓存 / 自定义分组（同一行固定入口） -->
+        <section class="page-padding-x mt-4">
           <div class="flex items-center gap-2 flex-wrap">
             <button
               class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
               :class="
-                activeGroupId === ''
+                isLocalAllActive
                   ? 'bg-primary text-white'
                   : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
               "
-              @click="activeGroupId = ''"
+              @click="selectLocalSection"
             >
               {{ t('localMusic.allSongs') }}
+            </button>
+            <button
+              class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
+              :class="
+                activeSection === 'downloaded'
+                  ? 'bg-primary text-white'
+                  : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+              "
+              @click="selectDownloadedSection"
+            >
+              {{ t('localMusic.downloaded') }}（{{ doneList.length }}）
+            </button>
+            <button
+              class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors"
+              :class="
+                activeSection === 'cached'
+                  ? 'bg-primary text-white'
+                  : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+              "
+              @click="selectCachedSection"
+            >
+              {{ t('localMusic.cached') }}（{{ cachedCount }}）
             </button>
             <button
               v-for="g in localMusicStore.customGroups"
               :key="g.id"
               class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors max-w-[180px] truncate"
               :class="
-                activeGroupId === g.id
+                activeSection === 'local' && activeGroupId === g.id
                   ? 'bg-primary text-white'
                   : 'text-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-800'
               "
-              @click="activeGroupId = activeGroupId === g.id ? '' : g.id"
+              @click="selectGroupSection(g.id)"
             >
               {{ g.name }}（{{ g.songs.length }}）
             </button>
@@ -606,7 +441,7 @@
                 <template v-else>
                   <button
                     class="flex-1 min-w-0 text-left flex items-center"
-                    @click="activeGroupId = activeGroupId === g.id ? '' : g.id"
+                    @click="selectGroupSection(g.id)"
                   >
                     <i class="ri-file-list-3-line text-neutral-400 mr-2"></i>
                     <span class="text-sm truncate text-neutral-900 dark:text-white">{{ g.name }}</span>
@@ -696,6 +531,159 @@
 
         <!-- 歌曲列表 -->
         <section class="list-section page-padding-x mt-6">
+          <!-- 已下载：固定分组（原下载面板页签，现为页面内的一节） -->
+          <div
+            v-if="activeSection === 'downloaded'"
+            class="divide-y divide-neutral-100 dark:divide-white/5"
+          >
+            <!-- 桌面端：顶部工具行（打开下载文件夹） -->
+            <div v-if="isElectron" class="flex items-center justify-between px-1 pb-2">
+              <span class="text-[11px] text-neutral-400">
+                {{ t('localMusic.doneCountTip', { n: doneList.length }) }}
+              </span>
+              <button
+                class="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                @click="openDownloadsFolder"
+              >
+                <i class="ri-folder-open-line text-sm"></i>
+                {{ t('localMusic.openDownloadFolder') }}
+              </button>
+            </div>
+            <p v-if="doneList.length === 0" class="py-16 text-center text-xs text-neutral-400">
+              {{ t('localMusic.noDownloaded') }}
+            </p>
+            <div
+              v-for="record in doneList"
+              :key="record.key"
+              class="group flex items-center gap-3 px-1 py-3"
+            >
+              <!-- 封面：点击播放 -->
+              <div
+                class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900"
+                @click="handlePlayDownloaded(record)"
+              >
+                <img
+                  v-if="record.picUrl"
+                  :src="record.picUrl"
+                  class="w-full h-full object-cover"
+                  @error="onImgError"
+                />
+                <i
+                  v-else
+                  class="ri-music-2-line absolute inset-0 flex items-center justify-center text-neutral-400"
+                ></i>
+              </div>
+
+              <div class="flex-1 min-w-0">
+                <p class="text-sm truncate text-neutral-900 dark:text-white">{{ record.name }}</p>
+                <p class="text-[11px] text-neutral-400 truncate">
+                  {{ record.artistNames }} · {{ formatBytes(record.size) }} ·
+                  {{ record.ext.toUpperCase() }}
+                </p>
+              </div>
+
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                  @click="handlePlayDownloaded(record)"
+                >
+                  <i class="ri-play-fill"></i>
+                </button>
+                <button
+                  class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-red-500 hover:bg-red-500/10"
+                  @click="handleDeleteDownloaded(record)"
+                >
+                  <i class="ri-delete-bin-line text-sm"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 已缓存：固定分组（桌面磁盘缓存 / 安卓缓存歌曲 / Web 音频缓存） -->
+          <div
+            v-else-if="activeSection === 'cached'"
+            class="divide-y divide-neutral-100 dark:divide-white/5"
+          >
+            <p
+              v-if="isElectron && !cachedStats.enabled"
+              class="py-16 text-center text-xs text-neutral-400"
+            >
+              {{ t('localMusic.cachedDisabled') }}
+            </p>
+            <p v-else-if="cachedSongs.length === 0" class="py-16 text-center text-xs text-neutral-400">
+              {{ t('localMusic.cachedEmpty') }}
+            </p>
+            <template v-else>
+              <div
+                v-for="song in cachedSongs"
+                :key="song.entry.key"
+                class="group flex items-center gap-3 px-1 py-3"
+              >
+                <!-- 封面占位：点击播放 -->
+                <div
+                  class="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 cursor-pointer bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center"
+                  @click="handlePlayCached(song.result)"
+                >
+                  <i class="ri-music-2-line text-lg text-neutral-400"></i>
+                </div>
+
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm truncate text-neutral-900 dark:text-white">
+                    {{ song.result.name }}
+                  </p>
+                  <p class="text-[11px] text-neutral-400 truncate">
+                    {{ song.result.ar[0].name }} · {{ formatBytes(song.entry.size) }}
+                  </p>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <!-- 收藏 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+                    :class="
+                      isCachedFavorite(song.result)
+                        ? 'text-red-500'
+                        : 'text-neutral-400 hover:text-red-500 hover:bg-red-500/10'
+                    "
+                    :title="t('localMusic.cachedFavorite')"
+                    @click="handleToggleFavoriteCached(song.result)"
+                  >
+                    <i class="iconfont icon-likefill text-sm"></i>
+                  </button>
+                  <!-- 加入播放列表 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.cachedAddToList')"
+                    @click="handleAddCachedToPlayList(song.result)"
+                  >
+                    <i class="ri-play-list-add-line text-base"></i>
+                  </button>
+                  <!-- 下载（桌面：复制到下载文件夹 / 安卓：缓存转下载 / Web：保存 Blob） -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-primary hover:bg-neutral-100 dark:hover:bg-white/10"
+                    :title="t('localMusic.cachedDownload')"
+                    @click="handleDownloadCached(song.entry)"
+                  >
+                    <i class="ri-download-2-line text-sm"></i>
+                  </button>
+                  <!-- 播放 -->
+                  <button
+                    class="w-8 h-8 rounded-full flex items-center justify-center bg-neutral-200 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-primary hover:text-white transition-colors"
+                    :title="t('localMusic.cachedPlay')"
+                    @click="handlePlayCached(song.result)"
+                  >
+                    <i class="ri-play-fill"></i>
+                  </button>
+                </div>
+              </div>
+              <p class="py-3 text-[11px] text-neutral-400 leading-5">
+                {{ cachedHintText }}
+              </p>
+            </template>
+          </div>
+
+          <!-- 本地歌曲（原有按文件夹分组列表） -->
+          <template v-else>
           <!-- 空状态 -->
           <div
             v-if="!localMusicStore.scanning && filteredList.length === 0"
@@ -763,6 +751,7 @@
             </template>
           </template>
         </div>
+          </template>
         </section>
       </div>
     </n-scrollbar>
@@ -812,10 +801,14 @@ const folderPickerVisible = ref(false);
 const pickerPath = ref(STORAGE_ROOT);
 /** 文件夹选择器子目录列表 */
 const pickerDirs = ref<Array<{ name: string; path: string }>>([]);
-/** 下载管理面板是否显示 */
+/** 下载管理面板是否显示（只放进行中的下载任务） */
 const showDownloadPanel = ref(false);
-/** 下载管理页签 */
-const downloadTab = ref<'tasks' | 'done' | 'cached'>('tasks');
+/**
+ * 列表视图：本地歌曲 / 已下载 / 已缓存。
+ * 已下载与已缓存改成和自定义分组并列的固定分组入口，
+ * 不再塞在下载面板里（手机上那块面板会撑满一整屏，像单独一页）。
+ */
+const activeSection = ref<'local' | 'downloaded' | 'cached'>('local');
 /** 磁盘缓存统计（已缓存歌曲，桌面端） */
 const cachedStats = ref({
   enabled: false,
@@ -824,11 +817,47 @@ const cachedStats = ref({
   musicSizeBytes: 0
 });
 
-/** 切到已缓存页签并刷新统计与列表 */
-const switchToCached = (): void => {
-  downloadTab.value = 'cached';
+/** 是否处于「全部歌曲」视图（本地歌曲 + 无自定义分组筛选） */
+const isLocalAllActive = computed(
+  () => activeSection.value === 'local' && activeGroupId.value === ''
+);
+
+/** 顶部副标题：跟随当前分组显示数量 */
+const headerSummary = computed(() => {
+  if (activeSection.value === 'downloaded') {
+    return `${t('localMusic.downloaded')} · ${doneList.value.length}`;
+  }
+  if (activeSection.value === 'cached') {
+    return `${t('localMusic.cached')} · ${cachedSongs.value.length}`;
+  }
+  return t('localMusic.songCount', { count: filteredList.value.length });
+});
+
+/** 切回全部歌曲视图 */
+const selectLocalSection = (): void => {
+  activeSection.value = 'local';
+  activeGroupId.value = '';
+};
+
+/** 切到「已下载」分组（刷新下载记录） */
+const selectDownloadedSection = (): void => {
+  activeSection.value = 'downloaded';
+  activeGroupId.value = '';
+  downloadStore.refreshCompleted().catch(() => undefined);
+};
+
+/** 切到「已缓存」分组（刷新统计与列表） */
+const selectCachedSection = (): void => {
+  activeSection.value = 'cached';
+  activeGroupId.value = '';
   refreshCachedStats();
   refreshCachedList();
+};
+
+/** 选中自定义分组（同时切回本地歌曲视图） */
+const selectGroupSection = (id: string): void => {
+  activeSection.value = 'local';
+  activeGroupId.value = activeGroupId.value === id ? '' : id;
 };
 
 const refreshCachedStats = async (): Promise<void> => {
@@ -1413,17 +1442,20 @@ const doneList = computed<DoneRow[]>(() => {
       path: item.path
     }));
   }
-  return downloadStore.offlineList.map((r) => ({
-    key: `offline-${r.filename}`,
-    kind: 'capacitor' as const,
-    id: r.id,
-    name: r.name,
-    artistNames: r.artistNames,
-    picUrl: r.picUrl,
-    size: r.size,
-    ext: r.ext.toUpperCase(),
-    offline: r
-  }));
+  // 安卓：离线记录里 isCache 的是缓存歌，归「已缓存」分组，这里只留正式下载
+  return downloadStore.offlineList
+    .filter((r) => !r.isCache)
+    .map((r) => ({
+      key: `offline-${r.filename}`,
+      kind: 'capacitor' as const,
+      id: r.id,
+      name: r.name,
+      artistNames: r.artistNames,
+      picUrl: r.picUrl,
+      size: r.size,
+      ext: r.ext.toUpperCase(),
+      offline: r
+    }));
 });
 
 /** djb2 路径 hash（与本地音乐 id 规则一致，用于构造临时播放条目） */
@@ -1607,6 +1639,9 @@ onMounted(async () => {
   if (isElectron) {
     downloadStore.refreshCompleted().catch(() => undefined);
   }
+  // 分组入口的数量要在进页面就显示，缓存列表/统计提前刷新一次
+  refreshCachedStats();
+  refreshCachedList();
 });
 </script>
 

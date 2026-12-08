@@ -113,10 +113,6 @@
       </template>
     </setting-item>
 
-    <setting-item :title="t('settings.system.cache')" :description="t('settings.system.cacheDesc')">
-      <s-btn @click="showClearCacheModal = true">{{ t('settings.system.cacheDesc') }}</s-btn>
-    </setting-item>
-
     <setting-item
       v-if="isElectron"
       :title="t('settings.system.restart')"
@@ -124,8 +120,6 @@
     >
       <s-btn @click="restartApp">{{ t('settings.system.restart') }}</s-btn>
     </setting-item>
-
-    <clear-cache-settings v-model:show="showClearCacheModal" @confirm="clearCache" />
 
     <!-- 随机推荐缓存弹窗：选风格 + 数量 -->
     <n-modal
@@ -196,7 +190,6 @@ import { useDebounceFn } from '@vueuse/core';
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ClearCacheSettings from '@/components/settings/ClearCacheSettings.vue';
 import { useDownloadStore } from '@/store/modules/download';
 import { isCapacitorNative } from '@/services/offlineDownload';
 import {
@@ -207,7 +200,6 @@ import {
 } from '@/services/recommendCache';
 import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
-import { clearAppCache } from '@/utils/clearAppCache';
 import { openDirectory, selectDirectory } from '@/utils/fileOperation';
 import {
   clearPlatformCache,
@@ -246,7 +238,6 @@ const setData = inject(SETTINGS_DATA_KEY)!;
 const message = inject(SETTINGS_MESSAGE_KEY)!;
 const dialog = inject(SETTINGS_DIALOG_KEY)!;
 
-const showClearCacheModal = ref(false);
 const diskCacheStats = ref<PlatformCacheStats>({
   enabled: true,
   directory: '',
@@ -637,12 +628,6 @@ const clearDiskCacheByScope = async (scope: DiskCacheScope) => {
     console.error('手动清理缓存失败:', error);
     message.error(t('settings.system.messages.diskCacheClearFailed'));
   }
-};
-
-const clearCache = async (selectedCacheTypes: string[]) => {
-  await clearAppCache(selectedCacheTypes);
-  await refreshDiskCacheStats();
-  message.success(t('settings.system.messages.clearSuccess'));
 };
 
 const restartApp = () => {

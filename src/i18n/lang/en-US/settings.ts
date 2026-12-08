@@ -287,8 +287,6 @@ export default {
     }
   },
   system: {
-    cache: 'Cache Management',
-    cacheDesc: 'Clear cache',
     diskCache: 'Disk Cache',
     diskCacheDesc: 'Cache played music and lyrics on local disk to speed up repeated playback',
     cacheDirectory: 'Cache Directory',
@@ -339,41 +337,9 @@ export default {
       'If you do not migrate, do you want to destroy old cache files in the previous directory?',
     switchDirectoryDestroyConfirm: 'Destroy',
     switchDirectoryKeepOld: 'Keep Old Cache',
-    cacheClearTitle: 'Select cache types to clear:',
-    cacheTypes: {
-      history: {
-        label: 'Play History',
-        description: 'Clear played song records'
-      },
-      favorite: {
-        label: 'Favorites',
-        description: 'Clear local favorite songs (cloud favorites not affected)'
-      },
-      user: {
-        label: 'User Data',
-        description: 'Clear login info and user-related data'
-      },
-      settings: {
-        label: 'App Settings',
-        description: 'Clear all custom app settings'
-      },
-      downloads: {
-        label: 'Download History',
-        description: 'Clear download history (downloaded files not affected)'
-      },
-      resources: {
-        label: 'Music Resources',
-        description: 'Clear cached music files, lyrics and other resources'
-      },
-      lyrics: {
-        label: 'Lyrics Resources',
-        description: 'Clear cached lyrics resources'
-      }
-    },
     restart: 'Restart',
     restartDesc: 'Restart application',
     messages: {
-      clearSuccess: 'Cache cleared successfully, some settings will take effect after restart',
       diskCacheClearSuccess: 'Disk cache cleaned',
       diskCacheClearFailed: 'Failed to clean disk cache',
       diskCacheStatsLoadFailed: 'Failed to load cache status',

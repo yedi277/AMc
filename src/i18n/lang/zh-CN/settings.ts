@@ -281,8 +281,6 @@ export default {
     }
   },
   system: {
-    cache: '缓存管理',
-    cacheDesc: '清除缓存',
     diskCache: '磁盘缓存',
     diskCacheDesc: '将播放过的音乐与歌词缓存到本地磁盘，提升二次播放速度',
     cacheDirectory: '缓存目录',
@@ -332,41 +330,9 @@ export default {
     switchDirectoryDestroyContent: '不迁移时，是否销毁旧目录缓存文件？',
     switchDirectoryDestroyConfirm: '销毁',
     switchDirectoryKeepOld: '保留旧缓存',
-    cacheClearTitle: '请选择要清除的缓存类型：',
-    cacheTypes: {
-      history: {
-        label: '播放历史',
-        description: '清除播放过的歌曲记录'
-      },
-      favorite: {
-        label: '收藏记录',
-        description: '清除本地收藏的歌曲记录(不会影响云端收藏)'
-      },
-      user: {
-        label: '用户数据',
-        description: '清除登录信息和用户相关数据'
-      },
-      settings: {
-        label: '应用设置',
-        description: '清除应用的所有自定义设置'
-      },
-      downloads: {
-        label: '下载记录',
-        description: '清除下载历史记录(不会删除已下载的文件)'
-      },
-      resources: {
-        label: '音乐资源',
-        description: '清除已加载的音乐文件、歌词等资源缓存'
-      },
-      lyrics: {
-        label: '歌词资源',
-        description: '清除已加载的歌词资源缓存'
-      }
-    },
     restart: '重启',
     restartDesc: '重启应用',
     messages: {
-      clearSuccess: '清除成功，部分设置在重启后生效',
       diskCacheClearSuccess: '磁盘缓存已清理',
       diskCacheClearFailed: '清理磁盘缓存失败',
       diskCacheStatsLoadFailed: '读取缓存状态失败',

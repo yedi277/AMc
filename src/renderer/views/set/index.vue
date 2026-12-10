@@ -119,7 +119,10 @@ watch(
 );
 
 onUnmounted(() => {
+  // 离开设置页时立即落盘：setSetData 内部还有 600ms 防抖，
+  // 这期间若退出登录/关闭应用，改动就丢了
   settingsStore.setSetData(localSetData.value);
+  settingsStore.flushSettings();
 });
 
 // ==================== Provide ====================

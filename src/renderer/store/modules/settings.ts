@@ -38,15 +38,42 @@ export const useSettingsStore = defineStore('settings', () => {
   // Web/APK 端持久化防抖: 设置里含音源插件完整脚本(可达数 MB), 同步 stringify+setItem
   // 会在弱 CPU(墨水屏)上卡死主线程数秒; 合并多次写入, 600ms 后一次性落盘
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  // 待落盘的最新快照：防抖窗口内刷新/退出登录/切后台时靠它补写，否则这段时间的改动会丢
+  let pendingSnapshot: any = null;
+
+  const writeSnapshot = () => {
+    if (pendingSnapshot === null) return;
+    const snapshot = pendingSnapshot;
+    pendingSnapshot = null;
+    try {
+      localStorage.setItem('appSettings', JSON.stringify(snapshot));
+    } catch (error) {
+      // 配额爆掉时给出可定位的提示：音源插件脚本会撑大 appSettings
+      console.error('设置持久化失败（可能超出 localStorage 配额）:', error);
+    }
+  };
+
   const persistSettings = (snapshot: any) => {
+    pendingSnapshot = snapshot;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      try {
-        localStorage.setItem('appSettings', JSON.stringify(snapshot));
-      } catch (error) {
-        console.error('设置持久化失败:', error);
-      }
+      persistTimer = null;
+      writeSnapshot();
     }, 600);
+  };
+
+  /**
+   * 立即把待写入的设置落盘（跳过防抖）。
+   * 退出登录会 window.location.reload()、安卓切后台/滑动关闭也随时可能杀进程，
+   * 若不补写，最后一次改动（最多 600ms 窗口）会丢——表现为「退出再登录设置还原」。
+   */
+  const flushSettings = () => {
+    if (isElectron) return; // Electron 走 IPC 同步写盘，无待写队列
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    writeSnapshot();
   };
 
   // 先定义 setSetData 函数
@@ -91,6 +118,15 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // 初始化 setData
   setData.value = getInitialSettings();
+
+  // Web/APK：页面刷新、关闭、切后台（安卓墨水屏容易被系统回收）前补写最后一次改动
+  if (!isElectron && typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushSettings);
+    window.addEventListener('beforeunload', flushSettings);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSettings();
+    });
+  }
 
   /**
    * 保存导入的自定义API插件
@@ -291,6 +327,7 @@ export const useSettingsStore = defineStore('settings', () => {
     systemFonts,
     showDownloadDrawer,
     setSetData,
+    flushSettings,
     toggleTheme,
     setAutoTheme,
     setMiniMode,

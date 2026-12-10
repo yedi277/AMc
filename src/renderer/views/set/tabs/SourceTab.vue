@@ -41,13 +41,13 @@
               v-for="opt in apiLineButtons"
               :key="opt.value"
               :variant="apiLineType === opt.value ? 'primary' : 'default'"
-              @click="apiLineType = opt.value"
+              @click="selectApiLine(opt.value)"
             >
               {{ opt.label }}
             </s-btn>
           </div>
 
-          <!-- 自定义线路: 只写不读, 输入框恒为空可直接输入; 手工自定义线路生效时以虚影显示当前地址 -->
+          <!-- 自定义线路: 展开后带出已保存地址（可直接改写）；未保存过则为空 -->
           <div v-if="apiLineType === 'custom'" class="mt-2">
             <n-input
               v-model:value="phpUrlInput"
@@ -80,7 +80,7 @@
           </div>
 
           <div class="flex items-center gap-2 mt-2 flex-wrap">
-            <s-btn variant="primary" @click="saveApiLine">
+            <s-btn v-if="apiLineType === 'custom'" variant="primary" @click="saveApiLine">
               {{ t('settings.playback.apiBaseSave') }}
             </s-btn>
             <s-btn v-if="apiLineKind !== 'default'" @click="resetApiBase">
@@ -161,7 +161,7 @@ const BACKUP_API_BASE = import.meta.env.VITE_API as string;
 let initialKind: ApiLineKind = getApiLineKind();
 const apiLineType = ref<'default' | 'backup' | 'custom'>(initialKind);
 const apiLineKind = ref<ApiLineKind>(initialKind);
-// 输入框值恒为空(点击直接输入); 虚影仅当当前生效线路是手工自定义时显示该地址
+// 输入框：点「自定义线路」时带出已保存地址，便于改写；首次填写为空
 const phpUrlInput = ref('');
 
 const customPlaceholder = computed(() =>
@@ -188,6 +188,27 @@ const lineKindLabel = computed(() => {
 });
 
 const lineActive = computed(() => apiLineKind.value !== 'default');
+
+/**
+ * 点选线路即生效：原来点按钮只改本地选中态，必须再点「保存」才写盘，
+ * 用户以为已保存、重启后回到默认线路（反馈「保存了又变了」）。
+ * 自定义线路仍需手写地址，所以展开输入框，由「保存线路」落盘。
+ */
+const selectApiLine = (value: 'default' | 'backup' | 'custom') => {
+  apiLineType.value = value;
+  if (value === 'default') {
+    setCustomApiBase('');
+    apiLineKind.value = 'default';
+    window.$message?.success(t('settings.playback.apiBaseCleared'));
+  } else if (value === 'backup') {
+    setCustomApiBase(BACKUP_API_BASE, 'backup');
+    apiLineKind.value = 'backup';
+    window.$message?.success(t('settings.playback.apiLineSwitchedBackup'));
+  } else {
+    // 自定义：只展开输入区，等用户填写后保存
+    phpUrlInput.value = getCustomApiBase() || '';
+  }
+};
 
 const saveApiLine = () => {
   if (apiLineType.value === 'default') {

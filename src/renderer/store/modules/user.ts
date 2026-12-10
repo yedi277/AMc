@@ -7,6 +7,8 @@ import { getUserAlbumSublist, getUserPlaylist } from '@/api/user';
 import type { IUserDetail } from '@/types/user';
 import { clearLoginStatus } from '@/utils/auth';
 
+import { useSettingsStore } from './settings';
+
 interface UserData {
   userId: number;
   [key: string]: any;
@@ -64,6 +66,15 @@ export const useUserStore = defineStore('user', () => {
   };
 
   const handleLogout = async () => {
+    // 退出会 window.location.reload()：先把还在防抖队列里的设置落盘，
+    // 否则刚改的设置会丢（表现为「退出再登录设置还原」）
+    const flushLocalSettings = () => {
+      try {
+        useSettingsStore().flushSettings();
+      } catch {
+        // 设置 store 尚未初始化时忽略
+      }
+    };
     try {
       await logout();
       user.value = null;
@@ -72,6 +83,7 @@ export const useUserStore = defineStore('user', () => {
       playList.value = [];
       albumList.value = [];
       clearLoginStatus();
+      flushLocalSettings();
       // 刷新
       window.location.reload();
     } catch (error) {
@@ -83,6 +95,7 @@ export const useUserStore = defineStore('user', () => {
       playList.value = [];
       albumList.value = [];
       clearLoginStatus();
+      flushLocalSettings();
       window.location.reload();
     }
   };

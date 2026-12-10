@@ -95,7 +95,6 @@
       .song-info {
         display: flex;
         align-items: center;
-        padding-bottom: 16px;
       }
 
       .song-cover {
@@ -105,11 +104,13 @@
         object-fit: cover;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
         background-color: var(--medium-gray);
+        flex-shrink: 0;
       }
 
       .song-details {
         margin-left: 16px;
         flex: 1;
+        min-width: 0;
       }
 
       .song-details h2 {
@@ -156,16 +157,58 @@
         background-color: var(--warning-color);
       }
 
+      /* ========== 进度条 ========== */
+      .progress-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .time-label {
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+        min-width: 38px;
+        text-align: center;
+        flex-shrink: 0;
+      }
+
+      /* 原生 range：移动端最省资源、拖动手感直接 */
+      .range {
+        -webkit-appearance: none;
+        appearance: none;
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--medium-gray);
+        outline: none;
+        touch-action: none;
+      }
+
+      .range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--primary-color);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      }
+
+      .range:disabled {
+        opacity: 0.4;
+      }
+
       .controls {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 12px;
-        margin-bottom: 16px;
       }
 
       .extra-controls {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 12px;
       }
 
@@ -193,23 +236,6 @@
         opacity: 0.7;
       }
 
-      .btn::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: var(--primary-color);
-        opacity: 0;
-        transition: opacity 0.2s ease;
-        z-index: -1;
-      }
-
-      .btn:active::before {
-        opacity: 0.1;
-      }
-
       .btn svg {
         margin-bottom: 8px;
         width: 24px;
@@ -221,6 +247,202 @@
         width: 28px;
         height: 28px;
         margin-bottom: 6px;
+      }
+
+      /* 收藏高亮 */
+      .btn.active {
+        color: var(--danger-color);
+        border-color: var(--danger-color);
+      }
+
+      .btn.active svg {
+        fill: var(--danger-color);
+      }
+
+      /* 未收藏时用空心心形，避免和已收藏混淆 */
+      #favoriteBtn svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linejoin: round;
+      }
+
+      #favoriteBtn.active svg {
+        fill: var(--danger-color);
+        stroke: var(--danger-color);
+      }
+
+      /* ========== 音量 ========== */
+      .volume-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      .mini-btn {
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--background-color);
+        color: var(--primary-color);
+        border: 1px solid var(--medium-gray);
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+
+      .mini-btn:active {
+        transform: scale(0.94);
+        opacity: 0.7;
+      }
+
+      .mini-btn svg {
+        width: 20px;
+        height: 20px;
+        fill: var(--primary-color);
+      }
+
+      .volume-label {
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+        min-width: 36px;
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      /* ========== 播放列表抽屉 ========== */
+      .drawer-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        background-color: rgba(0, 0, 0, 0.45);
+        display: none;
+      }
+
+      .drawer-mask.open {
+        display: block;
+      }
+
+      .drawer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 74vh;
+        display: flex;
+        flex-direction: column;
+        background-color: var(--background-color);
+        border-radius: 16px 16px 0 0;
+        overflow: hidden;
+      }
+
+      .drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--medium-gray);
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .drawer-head em {
+        font-style: normal;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--text-secondary);
+        margin-left: 6px;
+      }
+
+      .drawer-close {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        background: none;
+        color: var(--text-secondary);
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .drawer-list {
+        flex: 1;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 6px 0 12px;
+      }
+
+      .queue-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 9px 16px;
+        border: none;
+        background: none;
+        text-align: left;
+        color: var(--text-color);
+        cursor: pointer;
+      }
+
+      .queue-item:active {
+        background-color: var(--light-gray);
+      }
+
+      .queue-item.active {
+        background-color: rgba(0, 122, 255, 0.12);
+      }
+
+      .queue-item .idx {
+        width: 20px;
+        flex-shrink: 0;
+        text-align: center;
+        font-size: 12px;
+        color: var(--dark-gray);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .queue-item.active .idx {
+        color: var(--primary-color);
+      }
+
+      .queue-item .meta {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .queue-item .qn {
+        font-size: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .queue-item.active .qn {
+        color: var(--primary-color);
+      }
+
+      .queue-item .qa {
+        font-size: 12px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .queue-empty {
+        padding: 40px 16px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--text-secondary);
       }
 
       .status-bar {
@@ -243,16 +465,6 @@
         opacity: 0;
       }
 
-      .refresh-button {
-        color: var(--primary-color);
-        background: none;
-        border: none;
-        font-size: 14px;
-        cursor: pointer;
-        padding: 0;
-        margin-left: 8px;
-      }
-
       @media (max-width: 350px) {
         .controls,
         .extra-controls {
@@ -268,6 +480,11 @@
           width: 20px;
           height: 20px;
           margin-bottom: 6px;
+        }
+
+        .mini-btn {
+          width: 34px;
+          height: 34px;
         }
       }
     </style>
@@ -291,6 +508,22 @@
             <p id="songArtist">--</p>
             <div class="play-state" id="playState">未播放</div>
           </div>
+        </div>
+
+        <!-- 进度：可拖动定位 -->
+        <div class="progress-row">
+          <span class="time-label" id="timeNow">0:00</span>
+          <input
+            class="range"
+            id="progress"
+            type="range"
+            min="0"
+            max="1"
+            step="1"
+            value="0"
+            disabled
+          />
+          <span class="time-label" id="timeTotal">0:00</span>
         </div>
       </div>
 
@@ -316,22 +549,23 @@
           </button>
         </div>
 
-        <div class="extra-controls">
-          <button id="volumeDownBtn" class="btn">
+        <!-- 音量：滑块为主，两侧保留微调按钮 -->
+        <div class="volume-row">
+          <button id="volumeDownBtn" class="mini-btn" aria-label="音量减">
             <svg viewBox="0 0 24 24" fill="currentColor">
               <path
                 d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"
               />
             </svg>
-            音量-
           </button>
-          <button id="volumeUpBtn" class="btn">
+          <input class="range" id="volume" type="range" min="0" max="100" step="1" value="100" />
+          <span class="volume-label" id="volumeLabel">100%</span>
+          <button id="volumeUpBtn" class="mini-btn" aria-label="音量加">
             <svg viewBox="0 0 24 24" fill="currentColor">
               <path
                 d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"
               />
             </svg>
-            音量+
           </button>
         </div>
       </div>
@@ -344,15 +578,23 @@
                 d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
               />
             </svg>
-            收藏
+            <span id="favoriteLabel">收藏</span>
           </button>
-          <button id="refreshBtn" class="btn">
-            <svg viewBox="0 0 24 24" fill="currentColor">
+          <button id="playModeBtn" class="btn">
+            <svg id="playModeIcon" viewBox="0 0 24 24" fill="currentColor">
               <path
-                d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+                d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"
               />
             </svg>
-            刷新
+            <span id="playModeLabel">顺序播放</span>
+          </button>
+          <button id="queueBtn" class="btn">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"
+              />
+            </svg>
+            <span id="queueLabel">播放列表</span>
           </button>
         </div>
       </div>
@@ -362,10 +604,20 @@
       <span id="status" class="status-message">准备就绪</span>
     </div>
 
+    <!-- 播放列表抽屉 -->
+    <div class="drawer-mask" id="drawerMask">
+      <div class="drawer">
+        <div class="drawer-head">
+          <span>播放列表<em id="queueCount"></em></span>
+          <button class="drawer-close" id="drawerClose" aria-label="关闭">×</button>
+        </div>
+        <div class="drawer-list" id="queueList"></div>
+      </div>
+    </div>
+
     <script>
-      // 页面加载完成后执行
       document.addEventListener('DOMContentLoaded', () => {
-        // 获取DOM元素
+        // ==================== DOM ====================
         const songInfoCard = document.getElementById('songInfoCard');
         const songTitle = document.getElementById('songTitle');
         const songArtist = document.getElementById('songArtist');
@@ -376,128 +628,326 @@
         const prevBtn = document.getElementById('prevBtn');
         const nextBtn = document.getElementById('nextBtn');
         const favoriteBtn = document.getElementById('favoriteBtn');
+        const favoriteLabel = document.getElementById('favoriteLabel');
+        const playModeBtn = document.getElementById('playModeBtn');
+        const playModeIcon = document.getElementById('playModeIcon');
+        const playModeLabel = document.getElementById('playModeLabel');
         const volumeUpBtn = document.getElementById('volumeUpBtn');
         const volumeDownBtn = document.getElementById('volumeDownBtn');
-        const refreshBtn = document.getElementById('refreshBtn');
         const status = document.getElementById('status');
 
-        let isPlaying = false;
+        const progressSlider = document.getElementById('progress');
+        const timeNow = document.getElementById('timeNow');
+        const timeTotal = document.getElementById('timeTotal');
+        const volumeSlider = document.getElementById('volume');
+        const volumeLabel = document.getElementById('volumeLabel');
 
-        // 显示状态消息并淡出
+        const queueBtn = document.getElementById('queueBtn');
+        const queueLabel = document.getElementById('queueLabel');
+        const drawerMask = document.getElementById('drawerMask');
+        const drawerClose = document.getElementById('drawerClose');
+        const queueCount = document.getElementById('queueCount');
+        const queueList = document.getElementById('queueList');
+
+        const PLACEHOLDER_COVER =
+          "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238E8E93'%3E%3Cpath d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z'/%3E%3C/svg%3E";
+
+        // ==================== 状态 ====================
+        let isPlaying = false;
+        let lastState = null;
+        let lastPlayMode = -1;
+        let draggingProgress = false;
+        let draggingVolume = false;
+        let volumeTimer = null;
+        let pollTimer = null;
+        let failCount = 0;
+
+        // ==================== 播放模式 ====================
+        // 0 顺序 1 单曲 2 随机 3 心动（仅桌面端入口进入，切换时回落顺序）
+        const PLAY_MODE_ICONS = {
+          0: '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>',
+          1: '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/>',
+          2: '<path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>',
+          3: '<path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z"/>'
+        };
+        const PLAY_MODE_TEXT = {
+          0: '顺序播放',
+          1: '单曲循环',
+          2: '随机播放',
+          3: '心动模式'
+        };
+
+        // ==================== 工具 ====================
         function showStatus(message, autoClear = true) {
           status.textContent = message;
           status.classList.remove('fade');
-
           if (autoClear) {
-            setTimeout(() => {
-              status.classList.add('fade');
-            }, 2000);
+            setTimeout(() => status.classList.add('fade'), 2000);
           }
         }
 
-        // 更新播放/暂停图标
+        function formatTime(seconds) {
+          const total = Math.max(0, Math.floor(Number(seconds) || 0));
+          const m = Math.floor(total / 60);
+          const s = total % 60;
+          return m + ':' + String(s).padStart(2, '0');
+        }
+
         function updatePlayIcon() {
-          if (isPlaying) {
-            playIcon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-          } else {
-            playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-          }
+          playIcon.innerHTML = isPlaying
+            ? '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>'
+            : '<path d="M8 5v14l11-7z"/>';
         }
 
-        // 更新状态的函数
-        async function updateStatus() {
+        /** 统一指令入口：/api/command */
+        async function send(action, payload, note) {
           try {
-            showStatus('获取播放状态...', false);
-
-            const response = await fetch('/api/status');
+            const response = await fetch('/api/command', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: action, payload: payload })
+            });
             const data = await response.json();
-
-            // 更新播放状态
-            isPlaying = data.isPlaying;
-            updatePlayIcon();
-
-            // 更新UI
-            if (data.currentSong) {
-              songTitle.textContent = data.currentSong.name || '未知歌曲';
-
-              if (data.currentSong.ar && data.currentSong.ar.length) {
-                songArtist.textContent = data.currentSong.ar.map((a) => a.name).join(', ');
-              } else if (data.currentSong.artists && data.currentSong.artists.length) {
-                songArtist.textContent = data.currentSong.artists.map((a) => a.name).join(', ');
-              } else {
-                songArtist.textContent = '未知艺术家';
-              }
-
-              if (data.currentSong.picUrl) {
-                songCover.src = data.currentSong.picUrl;
-              }
-            } else {
-              songTitle.textContent = '未在播放';
-              songArtist.textContent = '--';
-              songCover.src =
-                "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238E8E93'%3E%3Cpath d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z'/%3E%3C/svg%3E";
-            }
-
-            // 更新播放状态
-            playState.textContent = isPlaying ? '正在播放' : '已暂停';
-            songInfoCard.className = isPlaying ? 'card playing' : 'card paused';
-
-            showStatus('已更新', true);
-          } catch (error) {
-            console.error('获取状态失败:', error);
-            showStatus('获取状态失败');
-          }
-        }
-
-        // 发送命令的函数
-        async function sendCommand(endpoint) {
-          try {
-            showStatus('发送命令中...', false);
-            const response = await fetch('/api/' + endpoint, { method: 'POST' });
-            const data = await response.json();
-
-            showStatus(data.message || '命令已发送');
-
-            // 稍等后更新状态
-            setTimeout(updateStatus, 500);
+            if (!response.ok) throw new Error(data.error || 'command failed');
+            if (data.state) applyState(data.state);
+            if (note) showStatus(note);
+            else showStatus('已发送');
           } catch (error) {
             console.error('发送命令失败:', error);
-            showStatus('发送命令失败');
+            showStatus('命令失败');
           }
         }
 
-        // 绑定按钮事件
-        playBtn.addEventListener('click', () => sendCommand('toggle-play'));
-        prevBtn.addEventListener('click', () => sendCommand('prev'));
-        nextBtn.addEventListener('click', () => sendCommand('next'));
-        favoriteBtn.addEventListener('click', () => sendCommand('toggle-favorite'));
-        volumeUpBtn.addEventListener('click', () => sendCommand('volume-up'));
-        volumeDownBtn.addEventListener('click', () => sendCommand('volume-down'));
-        refreshBtn.addEventListener('click', updateStatus);
+        // ==================== 状态渲染 ====================
+        function applyState(data) {
+          if (!data || typeof data !== 'object') return;
+          lastState = data;
 
-        // 初始加载状态
-        updateStatus();
+          isPlaying = !!data.isPlaying;
+          updatePlayIcon();
 
-        // 每1秒更新一次状态
-        setInterval(updateStatus, 1000);
+          const song = data.currentSong || data.song;
+          if (song) {
+            songTitle.textContent = song.name || '未知歌曲';
+            // 服务端下发的 artist 已是拼接好的字符串；兼容老的 ar / artists 数组
+            if (song.artist) {
+              songArtist.textContent = song.artist;
+            } else if (song.ar && song.ar.length) {
+              songArtist.textContent = song.ar.map((a) => a.name).join(', ');
+            } else if (song.artists && song.artists.length) {
+              songArtist.textContent = song.artists.map((a) => a.name).join(', ');
+            } else {
+              songArtist.textContent = '未知艺术家';
+            }
+            if (song.picUrl) {
+              songCover.src = song.picUrl;
+            } else {
+              songCover.src = PLACEHOLDER_COVER;
+            }
+          } else {
+            songTitle.textContent = '未在播放';
+            songArtist.textContent = '--';
+            songCover.src = PLACEHOLDER_COVER;
+          }
 
-        // 添加触摸反馈
-        const buttons = document.querySelectorAll('.btn');
-        buttons.forEach((btn) => {
-          btn.addEventListener('touchstart', function () {
-            this.style.transform = 'scale(0.97)';
-            this.style.opacity = '0.7';
+          playState.textContent = isPlaying ? '正在播放' : '已暂停';
+          songInfoCard.className = isPlaying ? 'card playing' : 'card paused';
+
+          // 进度
+          const duration = Number(data.duration) || 0;
+          const current = Number(data.currentTime) || 0;
+          progressSlider.max = String(Math.max(1, Math.floor(duration)));
+          progressSlider.disabled = !song || duration <= 0;
+          if (!draggingProgress) {
+            progressSlider.value = String(Math.min(current, duration || current));
+            timeNow.textContent = formatTime(current);
+          }
+          timeTotal.textContent = formatTime(duration);
+
+          // 音量
+          const volume = Number(data.volume);
+          const percent = Math.round((Number.isFinite(volume) ? volume : 1) * 100);
+          if (!draggingVolume) {
+            volumeSlider.value = String(percent);
+            volumeLabel.textContent = percent + '%';
+          }
+
+          // 收藏
+          const favorite = !!data.isFavorite;
+          favoriteBtn.classList.toggle('active', favorite);
+          favoriteLabel.textContent = favorite ? '已收藏' : '收藏';
+
+          // 播放模式
+          const mode = Number(data.playMode) || 0;
+          if (mode !== lastPlayMode) {
+            lastPlayMode = mode;
+            playModeIcon.innerHTML = PLAY_MODE_ICONS[mode] || PLAY_MODE_ICONS[0];
+          }
+          playModeLabel.textContent = PLAY_MODE_TEXT[mode] || '顺序播放';
+
+          // 播放列表数量
+          const total = Array.isArray(data.queue) ? data.queue.length : 0;
+          queueLabel.textContent = total ? '播放列表 ' + total : '播放列表';
+          if (drawerMask.classList.contains('open')) renderQueue();
+        }
+
+        async function updateStatus() {
+          if (document.hidden) return;
+          try {
+            const response = await fetch('/api/status', { cache: 'no-store' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const data = await response.json();
+            failCount = 0;
+            applyState(data);
+          } catch (error) {
+            failCount += 1;
+            if (failCount === 1) showStatus('获取状态失败，正在重试…');
+            if (failCount >= 5) showStatus('连接已断开，请检查电脑端是否在运行');
+          }
+        }
+
+        // ==================== 播放列表 ====================
+        function renderQueue() {
+          const queue = (lastState && Array.isArray(lastState.queue) && lastState.queue) || [];
+          const currentIndex = lastState ? Number(lastState.queueIndex) : -1;
+          queueCount.textContent = queue.length ? queue.length + ' 首' : '';
+          queueList.innerHTML = '';
+
+          if (!queue.length) {
+            const empty = document.createElement('p');
+            empty.className = 'queue-empty';
+            empty.textContent = '播放列表为空';
+            queueList.appendChild(empty);
+            return;
+          }
+
+          const frag = document.createDocumentFragment();
+          queue.forEach((song, index) => {
+            const item = document.createElement('button');
+            item.className = 'queue-item' + (index === currentIndex ? ' active' : '');
+            item.dataset.index = String(index);
+
+            const idx = document.createElement('span');
+            idx.className = 'idx';
+            idx.textContent = index === currentIndex ? '▶' : String(index + 1);
+
+            const meta = document.createElement('span');
+            meta.className = 'meta';
+
+            const qn = document.createElement('span');
+            qn.className = 'qn';
+            qn.textContent = song.name || '未知歌曲';
+            qn.style.display = 'block';
+
+            const qa = document.createElement('span');
+            qa.className = 'qa';
+            qa.textContent = song.artist || '';
+            qa.style.display = 'block';
+
+            meta.appendChild(qn);
+            if (song.artist) meta.appendChild(qa);
+
+            item.appendChild(idx);
+            item.appendChild(meta);
+            frag.appendChild(item);
           });
+          queueList.appendChild(frag);
+        }
 
-          btn.addEventListener('touchend', function () {
-            this.style.transform = 'scale(1)';
-            this.style.opacity = '1';
-          });
+        function openDrawer() {
+          renderQueue();
+          drawerMask.classList.add('open');
+        }
+
+        function closeDrawer() {
+          drawerMask.classList.remove('open');
+        }
+
+        queueBtn.addEventListener('click', openDrawer);
+        drawerClose.addEventListener('click', closeDrawer);
+        drawerMask.addEventListener('click', (event) => {
+          if (event.target === drawerMask) closeDrawer();
         });
 
-        // 检测深色模式变化
-        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-          updateStatus();
+        queueList.addEventListener('click', (event) => {
+          const item = event.target.closest('.queue-item');
+          if (!item) return;
+          const index = Number(item.dataset.index);
+          if (!Number.isFinite(index)) return;
+          closeDrawer();
+          send('playIndex', { index: index }, '已切歌');
+        });
+
+        // ==================== 进度拖动 ====================
+        progressSlider.addEventListener('input', () => {
+          draggingProgress = true;
+          timeNow.textContent = formatTime(Number(progressSlider.value));
+        });
+
+        progressSlider.addEventListener('change', () => {
+          draggingProgress = false;
+          const position = Number(progressSlider.value) || 0;
+          send('seek', { position: position }, '已定位');
+        });
+
+        // ==================== 音量 ====================
+        volumeSlider.addEventListener('input', () => {
+          draggingVolume = true;
+          volumeLabel.textContent = volumeSlider.value + '%';
+          // 节流：拖动过程中跟手上报，避免每像素一次请求
+          if (volumeTimer) clearTimeout(volumeTimer);
+          const value = Number(volumeSlider.value) / 100;
+          volumeTimer = setTimeout(() => {
+            fetch('/api/command', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'setVolume', payload: { volume: value } })
+            }).catch(() => {});
+          }, 160);
+        });
+
+        volumeSlider.addEventListener('change', () => {
+          if (volumeTimer) clearTimeout(volumeTimer);
+          draggingVolume = false;
+          const value = Number(volumeSlider.value) / 100;
+          send('setVolume', { volume: value }, '音量 ' + volumeSlider.value + '%');
+        });
+
+        // ==================== 按钮 ====================
+        playBtn.addEventListener('click', () => send('togglePlay'));
+        prevBtn.addEventListener('click', () => send('prev'));
+        nextBtn.addEventListener('click', () => send('next'));
+        favoriteBtn.addEventListener('click', () => send('toggleFavorite'));
+        playModeBtn.addEventListener('click', () => send('togglePlayMode'));
+        volumeUpBtn.addEventListener('click', () => send('volumeUp'));
+        volumeDownBtn.addEventListener('click', () => send('volumeDown'));
+
+        // ==================== 轮询 ====================
+        function scheduleNext() {
+          if (pollTimer) clearTimeout(pollTimer);
+          pollTimer = setTimeout(async () => {
+            await updateStatus();
+            scheduleNext();
+          }, 1000);
+        }
+
+        updateStatus();
+        scheduleNext();
+
+        // 页面切回前台时立刻刷一次
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) updateStatus();
+        });
+
+        // ==================== 触摸反馈 ====================
+        const buttons = document.querySelectorAll('.btn, .mini-btn');
+        buttons.forEach((btn) => {
+          btn.addEventListener('touchstart', function () {
+            this.style.opacity = '0.7';
+          });
+          btn.addEventListener('touchend', function () {
+            this.style.opacity = '1';
+          });
         });
       });
     </script>

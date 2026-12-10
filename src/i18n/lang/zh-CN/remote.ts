@@ -23,5 +23,7 @@ export default {
   queue: '列表 {n}',
   queueTitle: '电脑播放列表',
   queueEmpty: '播放列表为空',
-  disconnect: '断开连接'
+  disconnect: '断开连接',
+  reload: '刷新',
+  panelMode: '面板'
 };

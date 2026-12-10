@@ -31,13 +31,17 @@ const MAX_QUEUE_ITEMS = 500;
 const toArtist = (song: any): string => {
   if (!song) return '';
   if (song.artistNames) return song.artistNames;
-  const list = song.ar || song.artists || [];
-  if (Array.isArray(list)) {
-    return list
+  const list = song.ar || song.artists || song.singers || [];
+  if (Array.isArray(list) && list.length) {
+    const joined = list
       .map((item: any) => item?.name)
       .filter(Boolean)
       .join(' / ');
+    if (joined) return joined;
   }
+  // 本地导入的歌曲没有歌手数组，歌手就是字符串
+  if (typeof song.artist === 'string' && song.artist.trim()) return song.artist.trim();
+  if (typeof song.singer === 'string' && song.singer.trim()) return song.singer.trim();
   return '';
 };
 
@@ -158,6 +162,10 @@ const handleCommand = async (action: string, payload?: any) => {
         break;
       case 'toggleMute':
         playerStore.toggleMute();
+        break;
+      case 'togglePlayMode':
+        // 顺序(0) → 单曲(1) → 随机(2) → 顺序；心动模式(3) 回落顺序
+        await playerStore.togglePlayMode();
         break;
       case 'toggleFavorite': {
         const id = Number(playerStore.playMusic?.id);

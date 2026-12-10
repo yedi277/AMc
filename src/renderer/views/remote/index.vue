@@ -1,8 +1,38 @@
 <template>
-  <div class="remote-page h-full w-full bg-white dark:bg-black transition-colors duration-500 flex flex-col">
-    <n-scrollbar class="flex-1">
-      <!-- ========== 未连接：填写地址 / 扫描 ========== -->
-      <div v-if="!connected" class="page-padding-x py-5 space-y-6">
+  <div
+    class="remote-page h-full w-full bg-white dark:bg-black transition-colors duration-500 flex flex-col"
+  >
+    <!-- ========== 已连接：直接内嵌电脑端遥控网页 ========== -->
+    <template v-if="connected">
+      <div
+        class="flex items-center justify-between gap-2 px-3 py-1.5 shrink-0 border-b border-black/5 dark:border-white/10"
+      >
+        <span class="flex items-center gap-1.5 text-[11px] text-neutral-400 min-w-0">
+          <span
+            class="w-1.5 h-1.5 rounded-full shrink-0"
+            :class="alive ? 'bg-emerald-500' : 'bg-amber-500'"
+          ></span>
+          <span class="truncate">{{ deviceName }} · {{ currentHost }}:{{ currentPort }}</span>
+        </span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button class="text-[11px] text-neutral-500 dark:text-neutral-400" @click="reloadWeb">
+            {{ t('remote.reload') }}
+          </button>
+          <button class="text-[11px] text-red-500" @click="disconnect">
+            {{ t('remote.disconnect') }}
+          </button>
+        </div>
+      </div>
+      <iframe
+        :key="webKey"
+        :src="webUrl"
+        class="flex-1 w-full border-0 bg-white dark:bg-black"
+      ></iframe>
+    </template>
+
+    <!-- ========== 未连接：填写地址 / 扫描 / 最近连接 ========== -->
+    <n-scrollbar v-else class="flex-1">
+      <div class="page-padding-x py-5 space-y-6">
         <!-- 手动输入地址（主要入口） -->
         <section class="space-y-2">
           <h2 class="text-sm font-medium text-neutral-800 dark:text-neutral-200">
@@ -91,7 +121,10 @@
               :key="`${item.host}:${item.port}`"
               class="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-900"
             >
-              <button class="flex-1 min-w-0 text-left" @click="connectTo(`${item.host}:${item.port}`)">
+              <button
+                class="flex-1 min-w-0 text-left"
+                @click="connectTo(`${item.host}:${item.port}`)"
+              >
                 <p class="text-sm truncate text-neutral-900 dark:text-white">{{ item.name }}</p>
                 <p class="text-[11px] text-neutral-400">{{ item.host }}:{{ item.port }}</p>
               </button>
@@ -107,194 +140,15 @@
 
         <p v-if="errorMessage" class="text-xs text-red-500 leading-5">{{ errorMessage }}</p>
       </div>
-
-      <!-- ========== 已连接：遥控面板 ========== -->
-      <div v-else class="page-padding-x pt-4 pb-10">
-        <!-- 连接状态 -->
-        <div class="flex items-center justify-between mb-4">
-          <span class="flex items-center gap-1.5 text-[11px] text-emerald-500 min-w-0">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-            <span class="truncate">{{ t('remote.connected') }} · {{ deviceName }}</span>
-          </span>
-          <button class="shrink-0 ml-3 text-[11px] text-neutral-400" @click="disconnect">
-            {{ t('remote.disconnect') }}
-          </button>
-        </div>
-
-        <!-- 封面 -->
-        <div class="flex justify-center">
-          <div
-            class="w-52 h-52 rounded-3xl overflow-hidden bg-neutral-100 dark:bg-neutral-900 ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center shadow-lg"
-          >
-            <img
-              v-if="state.song?.picUrl"
-              :src="state.song.picUrl"
-              class="w-full h-full object-cover"
-              @error="coverError = true"
-            />
-            <i v-else class="ri-music-2-line text-5xl text-neutral-300 dark:text-neutral-700"></i>
-          </div>
-        </div>
-
-        <!-- 歌名 / 歌手 -->
-        <div class="mt-5 text-center px-2">
-          <p class="text-base font-semibold truncate text-neutral-900 dark:text-white">
-            {{ state.song?.name || t('remote.nothingPlaying') }}
-          </p>
-          <p class="mt-1 text-xs truncate text-neutral-500 dark:text-neutral-400">
-            {{ state.song?.artist || '—' }}
-          </p>
-        </div>
-
-        <!-- 进度 -->
-        <div class="mt-5">
-          <input
-            v-model.number="displayTime"
-            class="remote-range w-full"
-            type="range"
-            min="0"
-            :max="Math.max(duration, 1)"
-            step="0.5"
-            :disabled="!state.song"
-            @input="onSeekInput"
-            @change="commitSeek"
-          />
-          <div class="flex items-center justify-between text-[11px] text-neutral-400 mt-1">
-            <span>{{ formatTime(displayTime) }}</span>
-            <span>{{ formatTime(duration) }}</span>
-          </div>
-        </div>
-
-        <!-- 主控制 -->
-        <div class="flex items-center justify-center gap-8 mt-3">
-          <button
-            class="w-12 h-12 rounded-full flex items-center justify-center text-neutral-700 dark:text-neutral-200 active:bg-neutral-100 dark:active:bg-neutral-800"
-            :disabled="!state.song"
-            @click="command('prev')"
-          >
-            <i class="ri-skip-back-fill text-2xl"></i>
-          </button>
-          <button
-            class="w-16 h-16 rounded-full flex items-center justify-center bg-primary text-white shadow-lg shadow-primary/25 active:scale-95 transition-transform"
-            :disabled="!state.song"
-            @click="command('togglePlay')"
-          >
-            <i :class="state.isPlaying ? 'ri-pause-fill' : 'ri-play-fill'" class="text-3xl"></i>
-          </button>
-          <button
-            class="w-12 h-12 rounded-full flex items-center justify-center text-neutral-700 dark:text-neutral-200 active:bg-neutral-100 dark:active:bg-neutral-800"
-            :disabled="!state.song"
-            @click="command('next')"
-          >
-            <i class="ri-skip-forward-fill text-2xl"></i>
-          </button>
-        </div>
-
-        <!-- 音量 -->
-        <div class="mt-6 flex items-center gap-3">
-          <button
-            class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-neutral-500 dark:text-neutral-400"
-            @click="command('toggleMute')"
-          >
-            <i :class="state.isMuted ? 'ri-volume-mute-line' : 'ri-volume-up-line'" class="text-lg"></i>
-          </button>
-          <input
-            v-model.number="volumePercent"
-            class="remote-range flex-1"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            @input="onVolumeInput"
-            @change="commitVolume"
-          />
-          <span class="w-9 text-right text-[11px] text-neutral-400">{{ volumePercent }}%</span>
-        </div>
-
-        <!-- 收藏 / 播放列表 -->
-        <div class="mt-5 flex items-center justify-between">
-          <button
-            class="flex items-center gap-1.5 px-3 h-9 rounded-full bg-neutral-100 dark:bg-neutral-900 text-xs"
-            :class="state.isFavorite ? 'text-red-500' : 'text-neutral-500 dark:text-neutral-400'"
-            :disabled="!state.song"
-            @click="command('toggleFavorite')"
-          >
-            <i :class="state.isFavorite ? 'ri-heart-fill' : 'ri-heart-line'"></i>
-            {{ state.isFavorite ? t('remote.favorited') : t('remote.favorite') }}
-          </button>
-          <button
-            class="flex items-center gap-1.5 px-3 h-9 rounded-full bg-neutral-100 dark:bg-neutral-900 text-xs text-neutral-600 dark:text-neutral-300"
-            @click="showQueue = true"
-          >
-            <i class="ri-play-list-line"></i>
-            {{ t('remote.queue', { n: state.queue?.length || 0 }) }}
-          </button>
-        </div>
-
-        <!-- 当前电脑 -->
-        <div class="mt-6 text-center text-[11px] text-neutral-400 truncate">
-          {{ currentHost }}:{{ currentPort }}
-        </div>
-      </div>
     </n-scrollbar>
-
-    <!-- 队列抽屉 -->
-    <transition name="remote-fade">
-      <div
-        v-if="showQueue && connected"
-        class="fixed inset-0 z-50 bg-black/40"
-        @click.self="showQueue = false"
-      >
-        <div
-          class="absolute left-0 right-0 bottom-0 max-h-[70vh] bg-white dark:bg-neutral-900 rounded-t-2xl flex flex-col overflow-hidden"
-        >
-          <div class="flex items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
-            <span class="text-sm font-medium text-neutral-800 dark:text-neutral-200">
-              {{ t('remote.queueTitle') }}
-            </span>
-            <button class="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400" @click="showQueue = false">
-              <i class="ri-close-line"></i>
-            </button>
-          </div>
-          <div class="flex-1 overflow-y-auto py-2">
-            <button
-              v-for="(song, index) in state.queue"
-              :key="`${song.id}-${index}`"
-              class="w-full flex items-center gap-3 px-4 py-2.5 text-left"
-              :class="index === state.queueIndex ? 'bg-primary/10' : ''"
-              @click="playIndex(index)"
-            >
-              <span
-                class="w-5 shrink-0 text-center text-[11px]"
-                :class="index === state.queueIndex ? 'text-primary font-semibold' : 'text-neutral-400'"
-              >
-                <i v-if="index === state.queueIndex" class="ri-volume-up-line"></i>
-                <template v-else>{{ index + 1 }}</template>
-              </span>
-              <div class="flex-1 min-w-0">
-                <p
-                  class="text-sm truncate"
-                  :class="index === state.queueIndex ? 'text-primary' : 'text-neutral-900 dark:text-white'"
-                >
-                  {{ song.name }}
-                </p>
-                <p class="text-[11px] truncate text-neutral-400">{{ song.artist }}</p>
-              </div>
-            </button>
-            <p v-if="!state.queue?.length" class="py-10 text-center text-xs text-neutral-400">
-              {{ t('remote.queueEmpty') }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </transition>
   </div>
 </template>
 
 <script lang="ts" setup>
 import { NScrollbar } from 'naive-ui';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+
 defineOptions({
   name: 'RemoteControl'
 });
@@ -303,48 +157,14 @@ const { t } = useI18n();
 
 const DEFAULT_PORT = 31888;
 const HISTORY_KEY = 'amp_remote_devices';
-const POLL_INTERVAL = 1000;
-
-interface RemoteSong {
-  id?: number | string;
-  name?: string;
-  picUrl?: string;
-  artist?: string;
-  album?: string;
-  duration?: number;
-}
-
-interface RemotePlaybackState {
-  song: RemoteSong | null;
-  isPlaying: boolean;
-  currentTime: number;
-  duration: number;
-  volume: number;
-  isMuted: boolean;
-  isFavorite: boolean;
-  queue: RemoteSong[];
-  queueIndex: number;
-  playMode: number;
-}
+/** 心跳间隔：只用来发现电脑端掉线，网页自身每 1s 刷新状态 */
+const HEARTBEAT_INTERVAL = 5000;
 
 interface RemoteDevice {
   host: string;
   port: number;
   name: string;
 }
-
-const emptyState = (): RemotePlaybackState => ({
-  song: null,
-  isPlaying: false,
-  currentTime: 0,
-  duration: 0,
-  volume: 1,
-  isMuted: false,
-  isFavorite: false,
-  queue: [],
-  queueIndex: -1,
-  playMode: 0
-});
 
 // ==================== 连接状态 ====================
 const addressInput = ref('');
@@ -354,21 +174,19 @@ const currentHost = ref('');
 const currentPort = ref(DEFAULT_PORT);
 const deviceName = ref('');
 const errorMessage = ref('');
-const state = ref<RemotePlaybackState>(emptyState());
-const coverError = ref(false);
+const alive = ref(true);
 
-// 显示用状态（拖动时不被轮询覆盖）
-const displayTime = ref(0);
-const duration = computed(() => Number(state.value.duration) || 0);
-const draggingSeek = ref(false);
-const volumePercent = ref(100);
-const draggingVolume = ref(false);
+// ==================== 内嵌网页 ====================
+const webKey = ref(0);
+const webUrl = computed(() =>
+  connected.value ? `${baseUrl(currentHost.value, currentPort.value)}/` : ''
+);
+const reloadWeb = () => {
+  webKey.value += 1;
+};
 
-const showQueue = ref(false);
-
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
-let tickTimer: ReturnType<typeof setInterval> | null = null;
-let pollFailures = 0;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let heartbeatFailures = 0;
 
 // ==================== 地址解析 ====================
 const parseAddress = (raw: string): { host: string; port: number } | null => {
@@ -400,6 +218,41 @@ const fetchWithTimeout = async (
   }
 };
 
+// ==================== 心跳 ====================
+const startHeartbeat = () => {
+  stopHeartbeat();
+  heartbeatFailures = 0;
+  alive.value = true;
+  heartbeatTimer = setInterval(async () => {
+    if (!connected.value || document.hidden) return;
+    try {
+      const response = await fetchWithTimeout(
+        `${baseUrl(currentHost.value, currentPort.value)}/api/info`,
+        {},
+        4000
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      heartbeatFailures = 0;
+      alive.value = true;
+    } catch {
+      heartbeatFailures += 1;
+      // 连续 3 次（约 15s）无响应才判定掉线，避免手机切后台误判
+      if (heartbeatFailures >= 3) {
+        alive.value = false;
+        errorMessage.value = t('remote.lostConnection');
+        disconnect();
+      }
+    }
+  }, HEARTBEAT_INTERVAL);
+};
+
+const stopHeartbeat = () => {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+};
+
 // ==================== 连接 ====================
 const connectTo = async (raw: string) => {
   const parsed = parseAddress(raw);
@@ -412,7 +265,11 @@ const connectTo = async (raw: string) => {
   errorMessage.value = '';
 
   try {
-    const response = await fetchWithTimeout(`${baseUrl(parsed.host, parsed.port)}/api/info`, {}, 6000);
+    const response = await fetchWithTimeout(
+      `${baseUrl(parsed.host, parsed.port)}/api/info`,
+      {},
+      6000
+    );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const info = await response.json();
     if (info?.app !== 'AlgerMusicPlayer') throw new Error('not-target');
@@ -422,14 +279,10 @@ const connectTo = async (raw: string) => {
     deviceName.value = info.name || parsed.host;
     addressInput.value = `${parsed.host}:${parsed.port}`;
     connected.value = true;
-    pollFailures = 0;
+    webKey.value += 1;
 
     saveHistory({ host: parsed.host, port: parsed.port, name: deviceName.value });
-
-    if (info.state) {
-      applyState(info.state);
-    }
-    startPolling();
+    startHeartbeat();
   } catch (error: any) {
     const reason = error?.name === 'AbortError' ? t('remote.timeout') : t('remote.connectFailed');
     errorMessage.value = `${reason}（${parsed.host}:${parsed.port}）`;
@@ -440,148 +293,10 @@ const connectTo = async (raw: string) => {
 };
 
 const disconnect = () => {
+  stopHeartbeat();
   connected.value = false;
-  state.value = emptyState();
   deviceName.value = '';
   currentHost.value = '';
-  errorMessage.value = '';
-  displayTime.value = 0;
-  volumePercent.value = 100;
-  showQueue.value = false;
-  stopPolling();
-};
-
-// ==================== 状态同步 ====================
-const applyState = (incoming: any) => {
-  if (!incoming || typeof incoming !== 'object') return;
-
-  if (state.value.song?.id !== incoming.song?.id) {
-    coverError.value = false;
-  }
-
-  state.value = {
-    ...emptyState(),
-    ...incoming,
-    queue: Array.isArray(incoming.queue) ? incoming.queue : state.value.queue || []
-  };
-
-  if (!draggingSeek.value) {
-    displayTime.value = Number(incoming.currentTime) || 0;
-  }
-  if (!draggingVolume.value) {
-    volumePercent.value = Math.round((Number(incoming.volume) || 0) * 100);
-  }
-};
-
-const pollStatus = async () => {
-  if (!connected.value) return;
-  try {
-    const response = await fetchWithTimeout(
-      `${baseUrl(currentHost.value, currentPort.value)}/api/status`,
-      {},
-      4000
-    );
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    pollFailures = 0;
-    applyState(data);
-  } catch {
-    pollFailures += 1;
-    if (pollFailures >= 3) {
-      errorMessage.value = t('remote.lostConnection');
-      disconnect();
-      return;
-    }
-  }
-  schedulePoll();
-};
-
-const schedulePoll = () => {
-  if (pollTimer) clearTimeout(pollTimer);
-  pollTimer = setTimeout(pollStatus, POLL_INTERVAL);
-};
-
-const startPolling = () => {
-  stopPolling();
-  pollFailures = 0;
-  void pollStatus();
-
-  // 本地插值：轮询间隔里让进度条平滑走，别一秒一跳
-  tickTimer = setInterval(() => {
-    if (!state.value.isPlaying || draggingSeek.value) return;
-    const next = displayTime.value + 1;
-    displayTime.value = duration.value > 0 ? Math.min(next, duration.value) : next;
-  }, 1000);
-};
-
-const stopPolling = () => {
-  if (pollTimer) {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-  }
-  if (tickTimer) {
-    clearInterval(tickTimer);
-    tickTimer = null;
-  }
-};
-
-/** 下发遥控指令 */
-const command = async (action: string, payload?: any) => {
-  if (!connected.value) return;
-  try {
-    await fetchWithTimeout(
-      `${baseUrl(currentHost.value, currentPort.value)}/api/command`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, payload })
-      },
-      5000
-    );
-    // 立刻拉一次状态，反馈更快
-    void pollStatus();
-  } catch {
-    errorMessage.value = t('remote.commandFailed');
-  }
-};
-
-const onSeekInput = () => {
-  draggingSeek.value = true;
-};
-
-const commitSeek = () => {
-  draggingSeek.value = false;
-  const position = Number(displayTime.value) || 0;
-  void command('seek', { position });
-};
-
-let volumeTimer: ReturnType<typeof setTimeout> | null = null;
-
-const onVolumeInput = () => {
-  draggingVolume.value = true;
-  if (volumeTimer) clearTimeout(volumeTimer);
-  volumeTimer = setTimeout(() => {
-    void command('setVolume', { volume: volumePercent.value / 100 });
-    draggingVolume.value = false;
-  }, 180);
-};
-
-const commitVolume = () => {
-  if (volumeTimer) clearTimeout(volumeTimer);
-  draggingVolume.value = false;
-  void command('setVolume', { volume: volumePercent.value / 100 });
-};
-
-const playIndex = (index: number) => {
-  void command('playIndex', { index });
-  showQueue.value = false;
-};
-
-const formatTime = (seconds: number): string => {
-  const total = Math.max(0, Math.floor(Number(seconds) || 0));
-  const minutes = Math.floor(total / 60);
-  const rest = total % 60;
-  return `${minutes}:${String(rest).padStart(2, '0')}`;
 };
 
 // ==================== 最近连接 ====================
@@ -770,44 +485,10 @@ const scanPercent = computed(() => {
 
 // ==================== 生命周期 ====================
 loadHistory();
+onMounted(() => {
+  if (connected.value) startHeartbeat();
+});
 onBeforeUnmount(() => {
-  stopPolling();
-  if (volumeTimer) clearTimeout(volumeTimer);
+  stopHeartbeat();
 });
 </script>
-
-<style scoped>
-/* 原生 range：墨水屏上比组件库滑块更省资源、拖动手感更直接 */
-.remote-range {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(120, 120, 128, 0.2);
-  outline: none;
-}
-
-.remote-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--primary-color, #22c55e);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-}
-
-.remote-range:disabled {
-  opacity: 0.4;
-}
-
-.remote-fade-enter-active,
-.remote-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.remote-fade-enter-from,
-.remote-fade-leave-to {
-  opacity: 0;
-}
-</style>

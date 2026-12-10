@@ -24,5 +24,7 @@ export default {
   queue: 'Queue {n}',
   queueTitle: 'Computer play queue',
   queueEmpty: 'Queue is empty',
-  disconnect: 'Disconnect'
+  disconnect: 'Disconnect',
+  reload: 'Reload',
+  panelMode: 'Panel'
 };

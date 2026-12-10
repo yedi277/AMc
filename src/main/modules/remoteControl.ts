@@ -187,6 +187,12 @@ function normalizeSong(song: any): RemoteSong | null {
     song.artistNames ||
     song.ar?.map((item: any) => item?.name).filter(Boolean).join(' / ') ||
     song.artists?.map((item: any) => item?.name).filter(Boolean).join(' / ') ||
+    // 本地导入的歌曲没有 ar/artists 数组，歌手通常就是字符串
+    (typeof song.artist === 'string' ? song.artist : '') ||
+    (typeof song.singer === 'string' ? song.singer : '') ||
+    (Array.isArray(song.singers)
+      ? song.singers.map((item: any) => item?.name).filter(Boolean).join(' / ')
+      : '') ||
     '';
   return {
     id: song.id,
@@ -265,11 +271,47 @@ const SUPPORTED_ACTIONS = new Set([
   'volumeDown',
   'toggleMute',
   'toggleFavorite',
+  'togglePlayMode',
   'playIndex'
 ]);
 
+/** 本地封面目录（下载/缓存封面都落在这里） */
+function getCoverDir(): string {
+  try {
+    return path.join(electronApp.getPath('userData'), 'AudioCovers');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 把夹带 local:// 的封面地址改写成遥控端能直接加载的路径。
+ * 渲染层上报的是 local:///C:/Users/xx/AppData/Roaming/.../AudioCovers/abc.jpg，
+ * 浏览器和安卓 WebView 都打不开这种协议，统一映射到 /covers/abc.jpg（同源相对路径）。
+ */
+function normalizeCoverUrl(picUrl?: string): string {
+  if (!picUrl) return '';
+  if (picUrl.startsWith('local://')) {
+    const fileName = picUrl.split('/').pop() || '';
+    return fileName ? `/covers/${encodeURIComponent(fileName)}` : '';
+  }
+  return picUrl;
+}
+
+/** 输出给遥控端的状态副本：封面地址已改写，其余字段原样保留 */
+function toWebState(state: RemotePlaybackState): RemotePlaybackState {
+  if (!state || !state.song) return state;
+  return { ...state, song: { ...state.song, picUrl: normalizeCoverUrl(state.song.picUrl) } };
+}
+
 // 设置路由
 function setupRoutes(app: express.Application) {
+  /** 封面静态目录：手机端靠它显示封面 */
+  const coverDir = getCoverDir();
+  if (coverDir && fs.existsSync(coverDir)) {
+    app.use('/covers', express.static(coverDir, { maxAge: '7d', fallthrough: true }));
+  }
+
   /** 设备信息：遥控端用它做扫描识别与连接确认 */
   app.get('/api/info', (_, res) => {
     res.json({
@@ -279,16 +321,17 @@ function setupRoutes(app: express.Application) {
       version: electronApp.getVersion?.() || '',
       port: activeConfig.port,
       ips: getLocalIpAddresses(),
-      state: remoteState
+      state: toWebState(remoteState)
     });
   });
 
   // 获取当前播放状态
   app.get('/api/status', (_, res) => {
     // currentSong / isPlaying 是旧网页遥控面板用的字段名，与完整状态一起返回
+    const state = toWebState(remoteState);
     res.json({
-      ...remoteState,
-      currentSong: remoteState.song
+      ...state,
+      currentSong: state.song
     });
   });
 
@@ -307,7 +350,7 @@ function setupRoutes(app: express.Application) {
     }
     // 乐观更新：让遥控端立刻看到反馈，真实状态由渲染层随后覆盖
     applyOptimisticState(action, payload);
-    res.json({ success: true, state: remoteState });
+    res.json({ success: true, state: toWebState(remoteState) });
   });
 
   // 播放/暂停
@@ -407,6 +450,10 @@ function applyOptimisticState(action: string, payload?: any) {
       break;
     case 'toggleFavorite':
       remoteState.isFavorite = !remoteState.isFavorite;
+      break;
+    case 'togglePlayMode':
+      // 与渲染层一致：顺序(0) → 单曲(1) → 随机(2) → 顺序；心动(3) 回落顺序
+      remoteState.playMode = remoteState.playMode === 3 ? 0 : (remoteState.playMode + 1) % 3;
       break;
     default:
       break;

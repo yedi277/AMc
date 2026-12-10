@@ -752,6 +752,7 @@ export const usePlaylistStore = defineStore(
       // Actions
       setPlayList,
       prepareSongPlayback,
+      playAtIndex,
       addToNextPlay,
       removeFromPlayList,
       clearPlayAll,

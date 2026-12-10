@@ -10,6 +10,8 @@ export default {
     application: 'Application Settings',
     network: 'Network Settings',
     system: 'System Management',
+    remote: 'Remote',
+    sync: 'Data Sync',
     donation: 'Donation',
     about: 'About'
   },
@@ -604,5 +606,11 @@ export default {
     info: {
       length: 'Current length: {length} characters'
     }
+  },
+
+  remote: {
+    entryTitle: 'Remote control (phone / web controls desktop)',
+    entryDesc: 'Use this device as a remote for the desktop player on the same Wi-Fi. Enable it in desktop Settings → Network → Remote Control',
+    entryBtn: 'Open remote'
   }
 };

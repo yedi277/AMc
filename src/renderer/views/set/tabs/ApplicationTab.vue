@@ -88,12 +88,7 @@
       </template>
     </setting-item>
 
-    <setting-item :title="t('webdav.title')" :description="t('webdav.entryDesc')">
-      <s-btn @click="showWebdavModal = true">{{ t('common.configure') }}</s-btn>
-    </setting-item>
-
     <shortcut-settings v-model:show="showShortcutModal" @change="handleShortcutsChange" />
-    <webdav-sync-setting v-model:visible="showWebdavModal" />
   </setting-section>
 </template>
 
@@ -103,7 +98,6 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import ShortcutSettings from '@/components/settings/ShortcutSettings.vue';
-import WebdavSyncSetting from '@/components/settings/WebdavSyncSetting.vue';
 import { isElectron } from '@/utils';
 import { openDirectory, selectDirectory } from '@/utils/fileOperation';
 
@@ -119,7 +113,6 @@ const setData = inject(SETTINGS_DATA_KEY)!;
 const message = inject(SETTINGS_MESSAGE_KEY)!;
 
 const showShortcutModal = ref(false);
-const showWebdavModal = ref(false);
 
 const closeActionOptions = computed(() => [
   { label: t('settings.application.closeOptions.ask'), value: 'ask' },

@@ -91,7 +91,13 @@ import {
   type WebdavSyncErrorKind
 } from '@/services/webdavSync';
 import { useWebdavSyncStore } from '@/store/modules/webdavSync';
+import {
+  readWebdavConfig,
+  saveWebdavConfig,
+  testWebdavConnection
+} from '@/services/webdavClient';
 import { BACKUP_CATEGORIES, type BackupCategory, type SyncMode } from '@/utils/backupData';
+import { isElectron } from '@/utils';
 
 import { createDefaultWebdavConfig } from '../../../shared/webdav';
 
@@ -130,7 +136,7 @@ const errorText = (kind: WebdavSyncErrorKind, status?: number): string =>
   t(`webdav.errors.${kind}`, { status: status ?? '' });
 
 const saveConfig = async () => {
-  await window.api.webdavSaveConfig({ ...config.value });
+  await saveWebdavConfig({ ...config.value });
 };
 
 const handleSave = async () => {
@@ -142,7 +148,7 @@ const handleTest = async () => {
   testing.value = true;
   try {
     await saveConfig();
-    const result = await window.api.webdavTest();
+    const result = await testWebdavConnection();
     if (result.ok) {
       message.success(t('webdav.testSuccess'));
     } else {
@@ -209,7 +215,14 @@ const handleSync = async (mode: SyncMode) => {
       content: t('webdav.result.restartRequired'),
       positiveText: t('webdav.result.restartNow'),
       negativeText: t('webdav.result.later'),
-      onPositiveClick: () => window.api.restart()
+      onPositiveClick: () => {
+        if (isElectron) {
+          window.api.restart();
+        } else {
+          // 安卓/网页端没有主进程重启通道，直接刷新渲染层即可重新读取设置
+          window.location.reload();
+        }
+      }
     });
   }
 };
@@ -228,7 +241,7 @@ const confirmOverwrite = (mode: 'upload' | 'restore') => {
 
 onMounted(async () => {
   try {
-    config.value = await window.api.webdavGetConfig();
+    config.value = await readWebdavConfig();
   } catch (error) {
     console.error('获取 WebDAV 配置失败:', error);
   }

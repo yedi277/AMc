@@ -154,6 +154,18 @@ const otherRouter = [
       back: true
     },
     component: () => import('@/views/search/SearchResult.vue')
+  },
+  {
+    // 手机 / 网页端遥控电脑版播放
+    path: '/remote',
+    name: 'remoteControl',
+    meta: {
+      title: '遥控器',
+      keepAlive: false,
+      showInMenu: false,
+      back: true
+    },
+    component: () => import('@/views/remote/index.vue')
   }
 ];
 export default otherRouter;

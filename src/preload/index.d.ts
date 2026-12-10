@@ -78,6 +78,9 @@ interface API {
   webdavUpload: (content: string) => Promise<WebdavResult<void>>;
   /** 远端还没有同步文件时 data 为 null */
   webdavDownload: () => Promise<WebdavResult<string | null>>;
+  sendRemoteState: (state: any) => void;
+  sendRemoteQueue: (queue: any[]) => void;
+  onRemoteCommand: (callback: (command: { action: string; payload?: any }) => void) => () => void;
 }
 
 // 自定义IPC渲染进程通信接口

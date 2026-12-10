@@ -116,6 +116,20 @@ const stableStringify = (value: unknown): string => {
 };
 
 /** 分类内容指纹（cyrb53），只用于判断内容是否变化 */
+/**
+ * 参与哈希比对的数据。
+ * settings 分类里的全局快捷键是设备相关的（桌面有、安卓没有），
+ * 若参与哈希会让两端指纹永远不同 → 每次同步都被误判成「本地改过」。
+ * 文件里照旧保存 shortcuts，只是不参与比对。
+ */
+export const hashableBackupData = (category: BackupCategory, data: unknown): unknown => {
+  if (category === 'settings' && data && typeof data === 'object') {
+    const { shortcuts: _shortcuts, ...rest } = data as Record<string, unknown>;
+    return rest;
+  }
+  return data;
+};
+
 export const hashBackupData = (data: unknown): string => {
   const text = stableStringify(data);
   let h1 = 0xdeadbeef;

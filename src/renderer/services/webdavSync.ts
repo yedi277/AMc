@@ -18,6 +18,7 @@ import {
   type BackupFile,
   createBackupFile,
   hashBackupData,
+  hashableBackupData,
   HISTORY_KEYS,
   type HistoryData,
   LOGIN_LOCAL_KEYS,
@@ -31,9 +32,15 @@ import {
   type SyncMode
 } from '@/utils/backupData';
 import { setLocalStorageItem } from '@/utils/playerUtils';
+import { isElectron } from '@/utils';
 
 import packageJson from '../../../package.json';
 import type { WebdavErrorKind } from '../../shared/webdav';
+import {
+  downloadWebdavBackup,
+  readWebdavConfig,
+  uploadWebdavBackup
+} from './webdavClient';
 
 export type WebdavSyncErrorKind = WebdavErrorKind | 'invalidFile' | 'noBackup' | 'busy';
 
@@ -76,7 +83,10 @@ const writeLocalItems = (keys: readonly string[], items: Record<string, string> 
 const collectors: { [K in BackupCategory]: () => BackupData[K] | Promise<BackupData[K]> } = {
   settings: async () => ({
     set: pickSettingsSet(cloneDeep(useSettingsStore().setData)),
-    shortcuts: await window.electron.ipcRenderer.invoke('shortcuts:get-config'),
+    // 全局快捷键只有桌面端存在，安卓/网页端不带这一项
+    shortcuts: isElectron
+      ? await window.electron.ipcRenderer.invoke('shortcuts:get-config')
+      : undefined,
     local: readLocalItems(SETTINGS_LOCAL_KEYS)
   }),
   plugins: () => ({ set: pickPluginSet(cloneDeep(useSettingsStore().setData)) }),
@@ -97,7 +107,7 @@ const appliers: { [K in BackupCategory]: (data: BackupData[K]) => void | Promise
   settings: async (data) => {
     // 再过滤一遍：被手改过的远端文件也碰不到设备相关项
     useSettingsStore().setSetData(pickSettingsSet(data.set ?? {}));
-    if (data.shortcuts) {
+    if (data.shortcuts && isElectron) {
       await window.electron.ipcRenderer.invoke('shortcuts:save', data.shortcuts);
     }
     writeLocalItems(SETTINGS_LOCAL_KEYS, data.local);
@@ -127,7 +137,7 @@ const performSync = async (
 ): Promise<WebdavSyncResult> => {
   const store = useWebdavSyncStore();
 
-  const fetched = await window.api.webdavDownload();
+  const fetched = await downloadWebdavBackup();
   if (!fetched.ok) return fetched;
 
   let remote: BackupFile | null = null;
@@ -145,7 +155,7 @@ const performSync = async (
   for (const category of BACKUP_CATEGORIES) {
     if (!store.categories[category]) continue;
     const data = await collectors[category]();
-    const hash = hashBackupData(data);
+    const hash = hashBackupData(hashableBackupData(category, data));
     const action = planCategorySync({
       category,
       mode,
@@ -176,7 +186,7 @@ const performSync = async (
       syncedHashes[plan.category] = plan.hash;
     } else if (plan.action === 'merge') {
       const merged = mergeHistory(plan.data, remoteEntry!.data as HistoryData);
-      const hash = hashBackupData(merged);
+      const hash = hashBackupData(hashableBackupData(plan.category, merged));
       categories[plan.category] = { hash, updatedAt: now, data: merged };
       syncedHashes[plan.category] = hash;
       pendingApply.push({ category: plan.category, data: merged });
@@ -193,7 +203,7 @@ const performSync = async (
     .map((plan) => plan.category);
   if (uploaded.length) {
     const file = createBackupFile(categories as BackupFile['categories'], packageJson.version, now);
-    const sent = await window.api.webdavUpload(JSON.stringify(file));
+    const sent = await uploadWebdavBackup(JSON.stringify(file));
     if (!sent.ok) return sent;
   }
 
@@ -251,7 +261,7 @@ export const runWebdavSync = async (
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null;
 
 const runAutoSync = async (): Promise<void> => {
-  const config = await window.api.webdavGetConfig();
+  const config = await readWebdavConfig();
   if (!config.url) return;
 
   const result = await runWebdavSync('sync');

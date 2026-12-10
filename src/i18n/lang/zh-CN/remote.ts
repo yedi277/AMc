@@ -1,0 +1,27 @@
+export default {
+  title: '遥控器',
+  connected: '已连接',
+  manualTitle: '输入电脑地址',
+  manualPlaceholder: '192.168.1.10:31888',
+  manualHint:
+    '在电脑端打开「设置 → 网络 → 远程控制」，开启后即可看到形如 192.168.1.10:31888 的地址。手机与电脑需要在同一个 Wi-Fi 下；只填 IP 时默认端口 31888。',
+  connect: '连接',
+  connecting: '连接中',
+  scanTitle: '局域网扫描',
+  scanAction: '扫描',
+  scanEmpty: '没有发现设备。请确认电脑端已开启远程控制、与手机在同一网段，或直接在下方手动输入地址。',
+  recentTitle: '最近连接',
+  recentClear: '清空',
+  invalidAddress: '地址格式不对，请填 IP 或 IP:端口',
+  connectFailed: '连接失败',
+  timeout: '连接超时',
+  lostConnection: '与电脑的连接已断开',
+  commandFailed: '指令发送失败',
+  nothingPlaying: '电脑当前未播放',
+  favorite: '收藏',
+  favorited: '已收藏',
+  queue: '列表 {n}',
+  queueTitle: '电脑播放列表',
+  queueEmpty: '播放列表为空',
+  disconnect: '断开连接'
+};

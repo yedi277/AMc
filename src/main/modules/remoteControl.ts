@@ -1,5 +1,5 @@
 import cors from 'cors';
-import { ipcMain } from 'electron';
+import { app as electronApp, ipcMain } from 'electron';
 import express from 'express';
 import fs from 'fs';
 import os from 'os';
@@ -21,11 +21,55 @@ export const defaultRemoteControlConfig: RemoteControlConfig = {
   allowedIps: []
 };
 
-let app: express.Application | null = null;
+/** 极简歌曲信息，够遥控端展示即可（完整对象体积太大没必要传） */
+export interface RemoteSong {
+  id?: number | string;
+  name?: string;
+  picUrl?: string;
+  /** 歌手名，已拼接为「A / B」 */
+  artist?: string;
+  album?: string;
+  duration?: number;
+}
+
+/** 渲染层上报给主进程的播放状态快照 */
+export interface RemotePlaybackState {
+  song: RemoteSong | null;
+  isPlaying: boolean;
+  /** 当前播放位置（秒） */
+  currentTime: number;
+  /** 总时长（秒） */
+  duration: number;
+  /** 0~1 */
+  volume: number;
+  isMuted: boolean;
+  isFavorite: boolean;
+  queue: RemoteSong[];
+  queueIndex: number;
+  /** 0 顺序 1 随机 2 单曲 */
+  playMode: number;
+  updatedAt?: number;
+}
+
+const emptyState: RemotePlaybackState = {
+  song: null,
+  isPlaying: false,
+  currentTime: 0,
+  duration: 0,
+  volume: 1,
+  isMuted: false,
+  isFavorite: false,
+  queue: [],
+  queueIndex: -1,
+  playMode: 0,
+  updatedAt: 0
+};
+
+let appServer: express.Application | null = null;
 let server: any = null;
 let mainWindowRef: Electron.BrowserWindow | null = null;
-let currentSong: any = null;
-let isPlaying: boolean = false;
+let activeConfig: RemoteControlConfig = defaultRemoteControlConfig;
+let remoteState: RemotePlaybackState = { ...emptyState };
 
 // 获取本地IP地址
 function getLocalIpAddresses(): string[] {
@@ -46,6 +90,21 @@ function getLocalIpAddresses(): string[] {
   return addresses;
 }
 
+/** 把渲染层发来的指令转发到渲染进程（窗口在托盘/最小化时 webContents 依然可用） */
+function sendCommand(action: string, payload?: any): boolean {
+  const win = mainWindowRef;
+  if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) {
+    return false;
+  }
+  try {
+    win.webContents.send('remote-control', { action, payload });
+    return true;
+  } catch (error) {
+    console.error('[RemoteControl] 指令下发失败:', error);
+    return false;
+  }
+}
+
 // 初始化远程控制服务
 export function initializeRemoteControl(mainWindow: Electron.BrowserWindow) {
   mainWindowRef = mainWindow;
@@ -57,15 +116,37 @@ export function initializeRemoteControl(mainWindow: Electron.BrowserWindow) {
     config = defaultRemoteControlConfig;
     store.set('remoteControl', config);
   }
+  activeConfig = config;
 
-  // 监听当前歌曲变化
+  // 兼容旧链路：歌词/迷你播放器等处仍会单独上报歌曲与播放态
   ipcMain.on('update-current-song', (_, song: any) => {
-    currentSong = song;
+    remoteState.song = normalizeSong(song) || remoteState.song;
+    remoteState.updatedAt = Date.now();
   });
 
-  // 监听播放状态变化
   ipcMain.on('update-play-state', (_, playing: boolean) => {
-    isPlaying = playing;
+    remoteState.isPlaying = Boolean(playing);
+    remoteState.updatedAt = Date.now();
+  });
+
+  // 渲染层完整状态上报（1s 一次 + 关键状态变化时立即上报）
+  ipcMain.on('update-remote-state', (_, state: RemotePlaybackState) => {
+    if (!state || typeof state !== 'object') return;
+    remoteState = {
+      ...emptyState,
+      ...state,
+      // 队列走独立通道，这里保留现有值，避免每秒覆盖
+      queue: remoteState.queue,
+      song: normalizeSong(state.song)
+    };
+    remoteState.updatedAt = Date.now();
+  });
+
+  // 播放队列独立上报（列表变化时才发）
+  ipcMain.on('update-remote-queue', (_, queue: RemoteSong[]) => {
+    if (!Array.isArray(queue)) return;
+    remoteState.queue = queue;
+    remoteState.updatedAt = Date.now();
   });
 
   // 监听远程控制配置变化
@@ -75,6 +156,7 @@ export function initializeRemoteControl(mainWindow: Electron.BrowserWindow) {
     }
 
     store.set('remoteControl', newConfig);
+    activeConfig = newConfig;
 
     if (newConfig.enabled) {
       startServer(newConfig);
@@ -98,6 +180,24 @@ export function initializeRemoteControl(mainWindow: Electron.BrowserWindow) {
   }
 }
 
+/** 把完整歌曲对象压成遥控端需要的字段 */
+function normalizeSong(song: any): RemoteSong | null {
+  if (!song || !song.id) return null;
+  const artist =
+    song.artistNames ||
+    song.ar?.map((item: any) => item?.name).filter(Boolean).join(' / ') ||
+    song.artists?.map((item: any) => item?.name).filter(Boolean).join(' / ') ||
+    '';
+  return {
+    id: song.id,
+    name: song.name || '',
+    picUrl: song.picUrl || song.al?.picUrl || '',
+    artist,
+    album: song.al?.name || song.album || '',
+    duration: Number(song.duration || song.dt || 0) || 0
+  };
+}
+
 // 启动远程控制服务器
 function startServer(config: RemoteControlConfig) {
   if (!mainWindowRef) {
@@ -105,31 +205,37 @@ function startServer(config: RemoteControlConfig) {
     return;
   }
 
-  app = express();
+  appServer = express();
 
-  // 跨域配置
-  app.use(cors());
-  app.use(express.json());
+  // 跨域配置：手机 App / 浏览器从任意来源访问
+  appServer.use(cors());
+  appServer.use(express.json({ limit: '1mb' }));
 
   // IP 过滤中间件
-  app.use((req, res, next) => {
+  appServer.use((req, res, next) => {
     const clientIp = req.ip || req.socket.remoteAddress || '';
     const cleanIp = clientIp.replace(/^::ffff:/, ''); // 移除IPv6前缀
-    console.log('config', config);
-    if (config.allowedIps.length === 0 || config.allowedIps.includes(cleanIp)) {
+    const allowed = config.allowedIps || [];
+    if (allowed.length === 0 || allowed.includes(cleanIp)) {
       next();
     } else {
-      res.status(403).json({ error: '未授权的IP地址' });
+      res.status(403).json({ error: '未授权的IP地址', ip: cleanIp });
     }
   });
 
   // 路由配置
-  setupRoutes(app);
+  setupRoutes(appServer);
 
   // 启动服务器
   try {
-    server = app.listen(config.port, () => {
+    server = appServer.listen(config.port, () => {
       console.log(`远程控制服务已启动，监听端口: ${config.port}`);
+      getLocalIpAddresses().forEach((ip) => {
+        console.log(`  可访问地址: http://${ip}:${config.port}`);
+      });
+    });
+    server.on('error', (error: any) => {
+      console.error('远程控制服务运行异常:', error?.message || error);
     });
   } catch (error) {
     console.error('启动远程控制服务失败:', error);
@@ -141,72 +247,103 @@ function stopServer() {
   if (server) {
     server.close();
     server = null;
-    app = null;
+    appServer = null;
     console.log('远程控制服务已停止');
   }
 }
 
+/** 支持的遥控动作 */
+const SUPPORTED_ACTIONS = new Set([
+  'togglePlay',
+  'play',
+  'pause',
+  'next',
+  'prev',
+  'seek',
+  'setVolume',
+  'volumeUp',
+  'volumeDown',
+  'toggleMute',
+  'toggleFavorite',
+  'playIndex'
+]);
+
 // 设置路由
 function setupRoutes(app: express.Application) {
+  /** 设备信息：遥控端用它做扫描识别与连接确认 */
+  app.get('/api/info', (_, res) => {
+    res.json({
+      app: 'AlgerMusicPlayer',
+      name: os.hostname(),
+      platform: process.platform,
+      version: electronApp.getVersion?.() || '',
+      port: activeConfig.port,
+      ips: getLocalIpAddresses(),
+      state: remoteState
+    });
+  });
+
   // 获取当前播放状态
   app.get('/api/status', (_, res) => {
+    // currentSong / isPlaying 是旧网页遥控面板用的字段名，与完整状态一起返回
     res.json({
-      isPlaying,
-      currentSong
+      ...remoteState,
+      currentSong: remoteState.song
     });
+  });
+
+  /** 通用指令入口：遥控端只需这一个端点 */
+  app.post('/api/command', (req, res) => {
+    const action = String(req.body?.action || '');
+    const payload = req.body?.payload ?? req.body?.value ?? req.body;
+
+    if (!SUPPORTED_ACTIONS.has(action)) {
+      return res.status(400).json({ error: `不支持的动作: ${action || '(空)'}` });
+    }
+
+    const ok = sendCommand(action, payload);
+    if (!ok) {
+      return res.status(503).json({ error: '播放窗口未就绪' });
+    }
+    // 乐观更新：让遥控端立刻看到反馈，真实状态由渲染层随后覆盖
+    applyOptimisticState(action, payload);
+    res.json({ success: true, state: remoteState });
   });
 
   // 播放/暂停
   app.post('/api/toggle-play', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'togglePlay');
+    sendCommand('togglePlay');
+    applyOptimisticState('togglePlay');
     res.json({ success: true, message: '已发送播放/暂停指令' });
   });
 
   // 上一首
   app.post('/api/prev', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'prevPlay');
+    sendCommand('prev');
     res.json({ success: true, message: '已发送上一首指令' });
   });
 
   // 下一首
   app.post('/api/next', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'nextPlay');
+    sendCommand('next');
     res.json({ success: true, message: '已发送下一首指令' });
   });
 
   // 音量加
   app.post('/api/volume-up', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'volumeUp');
+    sendCommand('volumeUp');
     res.json({ success: true, message: '已发送音量加指令' });
   });
 
   // 音量减
   app.post('/api/volume-down', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'volumeDown');
+    sendCommand('volumeDown');
     res.json({ success: true, message: '已发送音量减指令' });
   });
 
   // 收藏/取消收藏
   app.post('/api/toggle-favorite', (_, res) => {
-    if (!mainWindowRef) {
-      return res.status(500).json({ error: '主窗口未初始化' });
-    }
-    mainWindowRef.webContents.send('global-shortcut', 'toggleFavorite');
+    sendCommand('toggleFavorite');
     res.json({ success: true, message: '已发送收藏/取消收藏指令' });
   });
 
@@ -229,4 +366,50 @@ function setupRoutes(app: express.Application) {
       res.status(500).send('加载远程控制界面失败');
     }
   });
+}
+
+/** 指令下发后立即在快照上体现，避免遥控端等下一轮轮询才有反馈 */
+function applyOptimisticState(action: string, payload?: any) {
+  switch (action) {
+    case 'togglePlay':
+      remoteState.isPlaying = !remoteState.isPlaying;
+      break;
+    case 'play':
+      remoteState.isPlaying = true;
+      break;
+    case 'pause':
+      remoteState.isPlaying = false;
+      break;
+    case 'seek': {
+      const position = Number(payload?.position ?? payload);
+      if (Number.isFinite(position) && position >= 0) {
+        remoteState.currentTime = Math.min(position, remoteState.duration || position);
+      }
+      break;
+    }
+    case 'setVolume': {
+      const volume = Number(payload?.volume ?? payload);
+      if (Number.isFinite(volume)) {
+        remoteState.volume = Math.min(1, Math.max(0, volume));
+        remoteState.isMuted = remoteState.volume === 0;
+      }
+      break;
+    }
+    case 'volumeUp':
+      remoteState.volume = Math.min(1, Math.round((remoteState.volume + 0.1) * 100) / 100);
+      remoteState.isMuted = false;
+      break;
+    case 'volumeDown':
+      remoteState.volume = Math.max(0, Math.round((remoteState.volume - 0.1) * 100) / 100);
+      break;
+    case 'toggleMute':
+      remoteState.isMuted = !remoteState.isMuted;
+      break;
+    case 'toggleFavorite':
+      remoteState.isFavorite = !remoteState.isFavorite;
+      break;
+    default:
+      break;
+  }
+  remoteState.updatedAt = Date.now();
 }

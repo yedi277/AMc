@@ -9,7 +9,8 @@ export default {
     source: '音源',
     application: '应用设置',
     network: '网络设置',
-    system: '系统管理',
+    remote: '遥控',
+    sync: '数据同步',
     donation: '捐赠支持',
     about: '关于'
   },
@@ -596,5 +597,11 @@ export default {
     info: {
       length: '当前长度：{length} 字符'
     }
+  },
+
+  remote: {
+    entryTitle: '遥控器（手机 / 网页控制电脑）',
+    entryDesc: '把当前设备当遥控器，控制同一 Wi-Fi 下电脑版的播放。需在电脑端「设置 → 网络 → 远程控制」开启服务',
+    entryBtn: '打开遥控器'
   }
 };

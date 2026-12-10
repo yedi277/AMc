@@ -132,6 +132,7 @@ export const usePlayerStore = defineStore('player', () => {
     // Playlist - Actions
     setPlayList: playlist.setPlayList,
     prepareSongPlayback: playlist.prepareSongPlayback,
+    playAtIndex: playlist.playAtIndex,
     addToNextPlay: playlist.addToNextPlay,
     removeFromPlayList: playlist.removeFromPlayList,
     clearPlayAll: playlist.clearPlayAll,

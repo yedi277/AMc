@@ -147,7 +147,17 @@ const api = {
   webdavUpload: (content: string) =>
     ipcRenderer.invoke('webdav:upload', content) as Promise<WebdavResult<void>>,
   webdavDownload: () =>
-    ipcRenderer.invoke('webdav:download') as Promise<WebdavResult<string | null>>
+    ipcRenderer.invoke('webdav:download') as Promise<WebdavResult<string | null>>,
+
+  // 远程遥控（手机 → 电脑）：渲染层上报完整播放状态 / 接收指令
+  sendRemoteState: (state: any) => ipcRenderer.send('update-remote-state', state),
+  sendRemoteQueue: (queue: any[]) => ipcRenderer.send('update-remote-queue', queue),
+  onRemoteCommand: (callback: (command: { action: string; payload?: any }) => void) => {
+    const listener = (_event: IpcRendererEvent, command: { action: string; payload?: any }) =>
+      callback(command);
+    ipcRenderer.on('remote-control', listener);
+    return () => ipcRenderer.removeListener('remote-control', listener);
+  }
 };
 
 // 创建带类型的ipcRenderer对象，暴露给渲染进程

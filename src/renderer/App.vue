@@ -240,6 +240,16 @@ onMounted(async () => {
 
   audioService.releaseOperationLock();
 
+  // 手机遥控器被控端：把播放状态持续上报给主进程的 HTTP 服务
+  if (isElectron) {
+    const { initRemoteControlBridge } = await import('@/utils/remoteControlBridge');
+    initRemoteControlBridge();
+  }
+
+  // WebDAV 同步：桌面 / 安卓 / 网页三端都要（安卓走 CapacitorHttp，不依赖主进程）
+  const { initWebdavAutoSync } = await import('@/services/webdavSync');
+  initWebdavAutoSync();
+
   // 启动时先用缓存立即出内容；只有缓存为空（首次使用）才后台自动扫描，
   // 已有音乐信息时不自动重扫（用户要求：不要每次都扫描，需要时手动点刷新）
   if (isElectron) {
@@ -251,9 +261,6 @@ onMounted(async () => {
         console.error('[App] 启动时自动扫描本地音乐失败:', error);
       });
     }
-
-    const { initWebdavAutoSync } = await import('@/services/webdavSync');
-    initWebdavAutoSync();
 
     // ── 文件关联：「用 AlgerMusicPlayer 播放」音频文件 ──
     // 注册表关联后，双击/右键打开音频文件会带路径启动应用（首启动或第二实例）

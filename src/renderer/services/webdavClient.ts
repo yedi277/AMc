@@ -241,7 +241,9 @@ export const uploadWebdavBackup = async (content: string): Promise<WebdavResult<
     }
 
     const response = await request(config, 'PUT', `${dirUrl}/${BACKUP_FILE}`, {
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      // 用 octet-stream 而不是 application/json：CapacitorHttp 对 json 类型的 data
+      // 会再序列化一次，字符串会被包成带转义的 JSON，备份内容就坏了
+      headers: { 'Content-Type': 'application/octet-stream' },
       body: content
     });
     if (response.status < 200 || response.status >= 300) {

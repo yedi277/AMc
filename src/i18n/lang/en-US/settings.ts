@@ -12,6 +12,7 @@ export default {
     system: 'System Management',
     remote: 'Remote',
     sync: 'Data Sync',
+    other: 'Other',
     donation: 'Donation',
     about: 'About'
   },

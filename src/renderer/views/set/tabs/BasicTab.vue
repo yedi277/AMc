@@ -203,39 +203,16 @@
     />
   </setting-section>
 
-  <!-- 数据同步：三端都用同一套 WebDAV（安卓走原生网络栈） -->
-  <setting-section :title="t('settings.sections.sync')">
-    <setting-item :title="t('webdav.title')" :description="t('webdav.entryDesc')">
-      <template #action>
-        <s-btn @click="showWebdavModal = true">{{ t('common.configure') }}</s-btn>
-      </template>
-    </setting-item>
-  </setting-section>
-
-  <!-- 手机 / 网页遥控电脑：入口在通用页，安卓与网页端都可见 -->
-  <setting-section :title="t('settings.sections.remote')">
-    <setting-item :title="t('settings.remote.entryTitle')" :description="t('settings.remote.entryDesc')">
-      <template #action>
-        <s-btn variant="primary" @click="router.push('/remote')">
-          <i class="ri-remote-control-line mr-1"></i>
-          {{ t('settings.remote.entryBtn') }}
-        </s-btn>
-      </template>
-    </setting-item>
-  </setting-section>
-
-  <webdav-sync-setting v-model:visible="showWebdavModal" />
+  <!-- 数据同步与遥控已迁移到「其他设置」大类（OtherTab.vue） -->
 </template>
 
 <script setup lang="ts">
 import { computed, h, inject, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 
 import { getUserDetail } from '@/api/login';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import CookieSettingsModal from '@/components/settings/CookieSettingsModal.vue';
-import WebdavSyncSetting from '@/components/settings/WebdavSyncSetting.vue';
 import { useSettingsStore } from '@/store/modules/settings';
 import { useUserStore } from '@/store/modules/user';
 import { isElectron, isMobile } from '@/utils';
@@ -257,13 +234,11 @@ const fontPreviews = [
 ];
 
 const { t } = useI18n();
-const router = useRouter();
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
 const setData = inject(SETTINGS_DATA_KEY)!;
 const message = inject(SETTINGS_MESSAGE_KEY)!;
 
-const showWebdavModal = ref(false);
 
 const isDarkTheme = computed({
   get: () => settingsStore.theme === 'dark',

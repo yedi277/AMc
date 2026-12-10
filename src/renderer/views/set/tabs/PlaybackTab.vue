@@ -111,7 +111,9 @@
       </setting-item>
     </setting-section>
 
+    <!-- 支持正版卡片仅在桌面端显示，安卓/网页端不占空间 -->
     <div
+      v-if="isElectron"
       class="mt-6 p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-gray-100 dark:border-gray-800"
     >
       <div class="text-sm font-medium text-gray-500 mb-3">支持正版</div>

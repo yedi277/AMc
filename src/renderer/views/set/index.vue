@@ -56,6 +56,10 @@
           <system-tab />
         </div>
 
+        <div v-show="currentSection === 'other'" class="animate-fade-in">
+          <other-tab />
+        </div>
+
         <div class="h-20"></div>
         <play-bottom />
       </div>
@@ -79,6 +83,7 @@ import { SETTINGS_DATA_KEY, SETTINGS_DIALOG_KEY, SETTINGS_MESSAGE_KEY } from './
 import ApplicationTab from './tabs/ApplicationTab.vue';
 import BasicTab from './tabs/BasicTab.vue';
 import NetworkTab from './tabs/NetworkTab.vue';
+import OtherTab from './tabs/OtherTab.vue';
 import PlaybackTab from './tabs/PlaybackTab.vue';
 import SourceTab from './tabs/SourceTab.vue';
 import SystemTab from './tabs/SystemTab.vue';
@@ -145,7 +150,9 @@ const settingSections: SettingSectionConfig[] = [
   { id: 'application', electron: true },
   { id: 'network', electron: true },
   // 系统管理（磁盘缓存）三端通用：安卓/Web 走渲染端缓存实现
-  { id: 'system' }
+  { id: 'system' },
+  // 其他设置：数据同步（WebDAV）与遥控入口
+  { id: 'other' }
 ];
 
 const navSections = computed(() => {

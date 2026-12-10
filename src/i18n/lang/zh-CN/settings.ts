@@ -9,8 +9,10 @@ export default {
     source: '音源',
     application: '应用设置',
     network: '网络设置',
+    system: '系统管理',
     remote: '遥控',
     sync: '数据同步',
+    other: '其他设置',
     donation: '捐赠支持',
     about: '关于'
   },
